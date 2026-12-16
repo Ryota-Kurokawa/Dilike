@@ -168,8 +168,9 @@ const actions = {
       const spaceId =
         M.spaceOfTab(ctx.state, ctx.rt.tabs[tabId]) ?? M.activeSpaceId(ctx.state, ctx.rt, tab.windowId);
       const next = await recentInSpace(ctx, tab.windowId, spaceId, tabId);
+      const alone = (await chrome.tabs.query({ windowId: tab.windowId })).length === 1;
       if (next) await chrome.tabs.update(next.id, { active: true });
-      else await chrome.tabs.create({ windowId: tab.windowId });
+      else if (alone || !M.isNewTab(tab.url)) await chrome.tabs.create({ windowId: tab.windowId });
     }
     await chrome.tabs.remove(tabId);
   },
@@ -382,14 +383,48 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   }).catch(ignore);
 });
 
+const closedInfo = ({ state, rt }, windowId, entry) => ({
+  spaceId: M.spaceOfTab(state, entry) ?? M.activeSpaceId(state, rt, windowId),
+  blank: M.isNewTab(entry.url),
+});
+
+/** 直前まで表示していたタブが閉じられたための切り替えなら、その情報を返す。onRemoved とどちらが先に届いてもよい */
+async function takeClosed(ctx, windowId, tabId) {
+  const { rt } = ctx;
+  const known = rt.closed?.[windowId];
+  if (known) {
+    delete rt.closed[windowId];
+    return known;
+  }
+  const previous = rt.activeTab[windowId];
+  if (!previous || previous === tabId || !rt.tabs[previous]) return null;
+  const exists = await chrome.tabs.get(previous).then(() => true, () => false);
+  return exists ? null : closedInfo(ctx, windowId, rt.tabs[previous]);
+}
+
 chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
-  mutate((ctx) => onActive(ctx, windowId, tabId)).catch(ignore);
+  mutate(async (ctx) => {
+    const { state, rt } = ctx;
+    const closed = await takeClosed(ctx, windowId, tabId);
+    const spaceId = M.spaceOfTab(state, rt.tabs[tabId]);
+    if (!closed || !spaceId || spaceId === closed.spaceId) return onActive(ctx, windowId, tabId);
+    // ⌘W などで閉じると Chrome は隣のタブを選ぶ。それが別スペースなら、元のスペースのタブを選び直す
+    rt.activeSpace[windowId] = closed.spaceId;
+    let next = await recentInSpace(ctx, windowId, closed.spaceId);
+    if (next) await chrome.tabs.update(next.id, { active: true });
+    else if (!closed.blank) next = await chrome.tabs.create({ windowId });
+    rt.activeTab[windowId] = next?.id ?? tabId;
+  }).catch(ignore);
 });
 
 chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing, windowId }) => {
-  mutate(({ state, rt }) => {
+  mutate((ctx) => {
+    const { state, rt } = ctx;
     const entry = rt.tabs[tabId];
     if (!entry) return;
+    if (!isWindowClosing && rt.activeTab[windowId] === tabId) {
+      (rt.closed ??= {})[windowId] = closedInfo(ctx, windowId, entry);
+    }
     delete rt.tabs[tabId];
     if (isWindowClosing) {
       // ブラウザ終了やウィンドウを閉じた場合は、復元に備えて所属を控えておく
@@ -419,6 +454,7 @@ chrome.windows.onRemoved.addListener((windowId) => {
   mutate(({ rt }) => {
     delete rt.activeSpace[windowId];
     delete rt.activeTab[windowId];
+    delete rt.closed?.[windowId];
     for (const key of Object.keys(rt.lastTab)) if (key.startsWith(`${windowId}:`)) delete rt.lastTab[key];
   }).catch(ignore);
 });

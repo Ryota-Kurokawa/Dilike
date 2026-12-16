@@ -27,6 +27,7 @@ export function defaultRuntime() {
     activeSpace: {}, // windowId -> spaceId
     activeTab: {}, // windowId -> tabId
     lastTab: {}, // `${windowId}:${spaceId}` -> tabId
+    closed: {}, // windowId -> 閉じられた表示中タブの情報。次に表示するタブを選び直すために使う
     pool: [], // 再起動やウィンドウ復元時に、URL から所属を復元するための控え
     poolUntil: 0,
   };
