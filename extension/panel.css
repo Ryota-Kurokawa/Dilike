@@ -148,14 +148,15 @@ fieldset { margin: 0; padding: 0; border: 0; } legend { padding: 0 0 6px; color:
 .soft, .buttons button { height: 30px; padding: 0 12px; border-radius: 8px; background: var(--hover); }
 .buttons button:disabled { opacity: .45; }
 .steps { margin: 14px 0; padding-left: 20px; } .steps li { margin-bottom: 12px; } .steps .soft { display: block; margin-top: 6px; }
-#import-preview:not(:empty) { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
-#import-preview ul { margin: 0; padding: 0; list-style: none; } #import-preview li { display: flex; gap: 8px; padding: 2px 0; }
-#import-preview li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview:not(:empty) { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.preview ul { margin: 0; padding: 0; list-style: none; } .preview li { display: flex; gap: 8px; padding: 2px 0; }
+.preview li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .size-setting { display: block; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .size-setting .setting output { color: var(--muted); }
 .size-setting .slider { display: flex; align-items: center; gap: 10px; } .size-setting input { flex: 1; min-width: 0; accent-color: var(--accent); }
 .size-setting .small { font-size: 11px; } .size-setting .large { font-size: 20px; line-height: 1; }
 .size-setting .row { margin: 8px 0 0; background: var(--bg); }
+.pair { display: flex; gap: 6px; }
 .note { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 .link { text-decoration: underline; color: var(--text); }
 .empty { padding: 14px 8px; color: var(--muted); font-size: 12px; text-align: center; }

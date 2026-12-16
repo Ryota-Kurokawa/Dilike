@@ -89,6 +89,8 @@
     <p class="note">使っていない「今日」のタブだけが対象です。固定タブ、タブグループ、再生中のタブは残ります。</p>
     <div class="setting">パネルの位置(左 / 右) <button type="button" class="soft" id="open-side">Chrome の設定を開く</button></div>
     <div class="setting">Arc のデータ <button type="button" class="soft" id="open-import">取り込む…</button></div>
+    <div class="setting">バックアップ <span class="pair"><button type="button" class="soft" id="export-backup">書き出す</button><button type="button" class="soft" id="pick-backup">復元…</button></span></div>
+    <input id="backup-file" type="file" accept=".json,application/json" hidden>
     <p class="note">ショートカットは <button type="button" class="link" id="open-shortcuts">Chrome の設定</button> で変更できます。「現在のページの URL をコピー」に ⌘⇧C を割り当てると、Arc と同じ操作になります。</p>
   </dialog>
 
@@ -100,8 +102,15 @@
       <li><span id="import-hint"></span><button type="button" class="soft" id="pick-arc">ファイルを選ぶ</button></li>
     </ol>
     <input id="arc-file" type="file" accept=".json,application/json" hidden>
-    <div id="import-preview" role="status"></div>
+    <div id="import-preview" class="preview" role="status"></div>
     <div class="buttons"><span></span><button type="button" data-close>キャンセル</button><button type="button" class="primary" id="run-import" disabled>取り込む</button></div>
+  </dialog>
+
+  <dialog id="restore-dialog">
+    <div class="dialog-head"><h2>バックアップから復元</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon" viewBox="0 0 16 16"><use href="#i-close"/></svg></button></div>
+    <p class="note">今のお気に入り、スペース、固定タブ、アーカイブ、設定を、次の内容に置き換えます。開いているタブは閉じません。</p>
+    <div id="restore-preview" class="preview" role="status"></div>
+    <div class="buttons"><span></span><button type="button" data-close>キャンセル</button><button type="button" class="primary" id="run-restore">置き換える</button></div>
   </dialog>
 
   <svg hidden>

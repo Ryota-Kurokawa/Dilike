@@ -46,6 +46,14 @@ macOS の表記。⌥ は option キー。
 
 Windows / Linux では ⌥ を Alt、⌘ を Ctrl に読み替える。
 
+## バックアップ
+
+設定の「バックアップ」→「書き出す」で、お気に入り、スペース、固定タブ、アーカイブ、設定を 1 つの JSON ファイルに保存する。
+「復元…」でそのファイルを選ぶと、今のデータを丸ごと置き換える。直後なら「元に戻す」で取り消せる。
+
+Dilike を削除したり、`extension/` フォルダを移動して読み込み直したりするとデータは引き継がれないため、その前に書き出しておく。
+ファイルには保存したページの URL が含まれる。
+
 ## 知っておくこと
 
 - **自動アーカイブは初期設定で 12 時間。** 使っていない「今日」のタブは閉じられ、アーカイブに移る(最大 300 件)。入力途中のフォームなどは戻らない。設定で無効にできる。
@@ -57,6 +65,7 @@ Windows / Linux では ⌥ を Alt、⌘ を Ctrl に読み替える。
 
 - `extension/lib/model.js`: Chrome に依存しないデータ操作
 - `extension/lib/arc.js`: Arc のデータの変換
+- `extension/lib/backup.js`: バックアップの作成と、読み込むファイルの検査
 - `extension/lib/swipe.js`: 横スワイプの判定
 - `extension/background.js`: 状態の変更を一手に引き受ける Service Worker
 - `extension/panel.*`: 表示と操作

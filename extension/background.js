@@ -1,5 +1,6 @@
 import * as M from './lib/model.js';
 import { applyImport } from './lib/arc.js';
+import { readBackup } from './lib/backup.js';
 
 const ALARM = 'auto-archive';
 const NO_GROUP = -1;
@@ -308,6 +309,24 @@ const actions = {
 
   deleteArchived(ctx, { ids }) {
     ctx.state.archive = ids ? ctx.state.archive.filter((a) => !ids.includes(a.id)) : [];
+  },
+
+  /** 今のデータを丸ごと置き換える。取り消しに使えるよう、置き換える前の状態を返す */
+  restoreBackup(ctx, { backup, owners }) {
+    const before = {
+      state: structuredClone(ctx.state),
+      owners: Object.fromEntries(Object.entries(ctx.rt.tabs).map(([id, { itemId, spaceId }]) => [id, { itemId, spaceId }])),
+    };
+    const next = readBackup(backup);
+    for (const [id, entry] of Object.entries(ctx.rt.tabs)) {
+      const { itemId, spaceId } = owners?.[id] ?? entry;
+      entry.spaceId = M.getSpace(next, spaceId)?.id ?? next.spaces[0].id;
+      // 対応する固定タブがなくなったタブは「今日」に移し、見えなくなるのを防ぐ
+      if (itemId && M.locate(next, itemId)) entry.itemId = itemId;
+      else delete entry.itemId;
+    }
+    ctx.state = next;
+    return before;
   },
 
   importArc(ctx, { parsed, windowId }) {

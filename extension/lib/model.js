@@ -5,6 +5,7 @@ export const MAX_ARCHIVE = 300;
 export const MAX_POOL = 300;
 export const COLORS = ['violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose', 'slate'];
 
+export const ARCHIVE_MINUTES = [720, 1440, 10080, 43200, 0]; // 0 は自動アーカイブなし
 export const TEXT_SIZE = { min: 11, max: 24, default: 13 };
 
 export const clampTextSize = (value) =>

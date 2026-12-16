@@ -1,5 +1,6 @@
 import * as M from './lib/model.js';
 import { parseArc, planImport, countLinks } from './lib/arc.js';
+import { createBackup, readBackup } from './lib/backup.js';
 import { createSwipe, IDLE_MS } from './lib/swipe.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -861,6 +862,50 @@ async function updateSideHint() {
 
 $('#open-shortcuts').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts', windowId }));
 
+// バックアップ
+
+const previewLine = (label, value) => h('li', {}, h('span', {}, label), h('span', {}, value));
+const restoreDialog = $('#restore-dialog');
+let pendingBackup = null;
+
+$('#export-backup').addEventListener('click', () => {
+  const now = new Date();
+  const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const url = URL.createObjectURL(new Blob([JSON.stringify(createBackup(state, now), null, 2)], { type: 'application/json' }));
+  h('a', { href: url, download: `dilike-backup-${day}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  toast('バックアップを書き出しました');
+});
+$('#pick-backup').addEventListener('click', () => $('#backup-file').click());
+$('#backup-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const content = await file.text();
+  e.target.value = '';
+  let next;
+  try {
+    pendingBackup = JSON.parse(content);
+    next = readBackup(pendingBackup);
+  } catch (error) {
+    toast(error instanceof SyntaxError ? 'JSON として読み取れませんでした' : error.message);
+    return;
+  }
+  const made = new Date(pendingBackup.exportedAt);
+  $('#restore-preview').replaceChildren(h('ul', {},
+    Number.isNaN(made.getTime()) ? null : previewLine('作成日時', made.toLocaleString('ja')),
+    previewLine('お気に入り', `${next.favorites.length} 件`),
+    ...next.spaces.map((s) => previewLine(`${s.icon} ${s.name}`, `固定 ${countLinks(s.items)} 件`)),
+    previewLine('アーカイブ', `${next.archive.length} 件`)));
+  $('#settings-dialog').close();
+  restoreDialog.showModal();
+});
+$('#run-restore').addEventListener('click', async () => {
+  restoreDialog.close();
+  const before = await send('restoreBackup', { backup: pendingBackup });
+  if (!before) return;
+  toast('バックアップから復元しました', '元に戻す', () => send('restoreBackup', { backup: createBackup(before.state), owners: before.owners }));
+});
+
 const importDialog = $('#import-dialog');
 const isMac = navigator.userAgentData?.platform === 'macOS';
 const ARC_PATH = isMac
@@ -904,12 +949,11 @@ $('#arc-file').addEventListener('change', async (e) => {
     return;
   }
   const plan = planImport(state, parsedArc);
-  const line = (label, value) => h('li', {}, h('span', {}, label), h('span', {}, value));
   const note = (text) => h('p', { className: 'note' }, text);
   preview.append(
     h('ul', {},
-      line('お気に入り', `${plan.favorites.length} 件`),
-      ...plan.spaces.map((s) => line(`${s.icon} ${s.name}`, `固定 ${countLinks(s.items)} 件`))),
+      previewLine('お気に入り', `${plan.favorites.length} 件`),
+      ...plan.spaces.map((s) => previewLine(`${s.icon} ${s.name}`, `固定 ${countLinks(s.items)} 件`))),
     ...[
       plan.overflow.length && note(`お気に入りの上限(${M.MAX_FAVORITES} 件)を超える ${plan.overflow.length} 件は固定タブに入ります。`),
       plan.today && note(`固定していない ${plan.today} 件はアーカイブに入ります。`),
