@@ -129,19 +129,23 @@ async function clearableTabs({ rt }, query) {
   return tabs.filter((t) => M.isClearable(t, rt.tabs[t.id], visible));
 }
 
+/** 片付けた件数と、元に戻すときの目印を返す */
 async function clearToday(ctx, windowId) {
   const spaceId = M.activeSpaceId(ctx.state, ctx.rt, windowId);
   const ids = (await clearableTabs(ctx, { windowId }))
     .filter((t) => M.spaceOfTab(ctx.state, ctx.rt.tabs[t.id]) === spaceId)
     .map((t) => t.id);
+  const batch = M.uid();
+  for (const id of ids) ctx.rt.tabs[id].batch = batch;
   if (ids.length) await chrome.tabs.remove(ids); // アーカイブへの記録は onRemoved が行う
-  return ids.length;
+  return { count: ids.length, batch };
 }
 
 function pinTab(ctx, tab, target) {
   const entry = ctx.rt.tabs[tab.id];
   const url = tab.url || tab.pendingUrl;
   if (M.isNewTab(url)) throw new Error('新しいタブページは固定できません');
+  if (!M.canOpen(url)) throw new Error('この種類のページは、後から開き直せないため固定できません');
   const item = { type: 'link', id: M.uid(), url, title: tab.title || url };
   if (entry?.name) item.name = entry.name;
   M.insertItem(ctx.state, item, target);
@@ -185,7 +189,8 @@ const actions = {
     const group = await chrome.tabGroups.get(groupId);
     const members = (await chrome.tabs.query({ windowId: group.windowId, groupId })).filter((tab) => {
       const entry = ctx.rt.tabs[tab.id];
-      return entry && !entry.itemId && !M.isNewTab(tab.url || tab.pendingUrl);
+      const url = tab.url || tab.pendingUrl;
+      return entry && !entry.itemId && !M.isNewTab(url) && M.canOpen(url);
     });
     if (!members.length) throw new Error('固定できるタブがグループにありません');
     const folder = { type: 'folder', id: M.uid(), name: group.title || '名前のないフォルダ', collapsed: group.collapsed, children: [] };
@@ -226,7 +231,9 @@ const actions = {
   async rebaseItem(ctx, { itemId, windowId }) {
     const found = M.locate(ctx.state, itemId);
     const tab = await boundTab(ctx, itemId, windowId);
-    if (found && tab?.url) Object.assign(found.item, { url: tab.url, title: tab.title });
+    if (!found || !tab) return;
+    if (!M.canOpen(tab.url)) throw new Error('この種類のページは、後から開き直せないため登録できません');
+    Object.assign(found.item, { url: tab.url, title: tab.title });
   },
 
   renameItem(ctx, { itemId, name }) {
@@ -339,7 +346,7 @@ const actions = {
       state: structuredClone(ctx.state),
       owners: Object.fromEntries(Object.entries(ctx.rt.tabs).map(([id, { itemId, spaceId }]) => [id, { itemId, spaceId }])),
     };
-    const next = readBackup(backup);
+    const next = owners ? backup.state : readBackup(backup); // 取り消しは、直前に返した状態をそのまま戻す
     for (const [id, entry] of Object.entries(ctx.rt.tabs)) {
       const { itemId, spaceId } = owners?.[id] ?? entry;
       entry.spaceId = M.getSpace(next, spaceId)?.id ?? next.spaces[0].id;

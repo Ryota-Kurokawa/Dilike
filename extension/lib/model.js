@@ -41,6 +41,9 @@ export function defaultRuntime() {
 
 export const isWebUrl = (url) => /^(https?|file):/i.test(url ?? '');
 export const isNewTab = (url) => !url || /^chrome:\/\/(newtab|new-tab-page)/.test(url);
+/** 後から同じ URL で開き直せるか。固定、アーカイブ、バックアップはこの判定をそろえて使う */
+export const canOpen = (url) => typeof url === 'string' && /^(https?|file|chrome|chrome-extension|about):/i.test(url);
+const isBlank = (url) => isNewTab(url) || url === 'about:blank';
 
 const withoutHash = (url) => (url ?? '').split('#')[0];
 /** 固定タブが登録時の URL から移動しているか */
@@ -138,17 +141,20 @@ export function moveIndex(from, target, after) {
   return from < index ? index - 1 : index;
 }
 
-export function addToArchive(state, { url, title, spaceId }, now = Date.now()) {
-  if (!isWebUrl(url)) return;
-  state.archive.unshift({ id: uid(), url, title: title || url, spaceId, archivedAt: now });
+/** batch は、まとめて片付けたタブを一度に戻すための目印 */
+export function addToArchive(state, { url, title, spaceId, batch }, now = Date.now()) {
+  if (isBlank(url) || !canOpen(url)) return;
+  state.archive.unshift({ id: uid(), url, title: title || url, spaceId, archivedAt: now, ...(batch && { batch }) });
   state.archive.length = Math.min(state.archive.length, MAX_ARCHIVE);
 }
 
-/** 「今日」の片付け対象か。固定・グループ・表示中・音声再生中のタブは残す */
+/** 「今日」の片付け対象か。固定・グループ・表示中・音声再生中のタブと、閉じると開き直せないタブは残す */
 export function isClearable(tab, entry, visibleSplits = new Set()) {
   if (!entry || entry.itemId) return false;
   if (tab.active || tab.pinned || tab.audible) return false;
   if ((tab.groupId ?? -1) !== -1) return false;
+  const url = tab.url || tab.pendingUrl;
+  if (!isBlank(url) && !canOpen(url)) return false;
   if ((tab.splitViewId ?? -1) !== -1 && visibleSplits.has(tab.splitViewId)) return false;
   return true;
 }
@@ -171,7 +177,7 @@ export function snapshotOf(rt) {
   const open = Object.values(rt.tabs).filter((t) => isWebUrl(t.url));
   return [...open, ...rt.pool]
     .slice(0, MAX_POOL)
-    .map(({ fresh, ...rest }) => rest);
+    .map(({ fresh, batch, ...rest }) => rest);
 }
 
 /** 入力が URL らしければ正規化した URL、検索語なら null */

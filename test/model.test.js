@@ -94,3 +94,20 @@ test('固定 URL からの移動判定はハッシュを無視する', () => {
 test('文字サイズは範囲内に収め、未設定なら標準にする', () => {
   assert.deepEqual([5, 16.4, 99, undefined, 'x'].map(M.clampTextSize), [M.TEXT_SIZE.min, 16, M.TEXT_SIZE.max, 13, 13]);
 });
+
+test('片付けるのは、アーカイブから開き直せるタブと空のタブだけ', () => {
+  const { state } = setup();
+  const tab = { groupId: -1, splitViewId: -1 };
+  for (const url of ['https://a/', 'file:///a', 'chrome://version/', 'chrome-extension://abc/x.html']) {
+    assert.equal(M.isClearable({ ...tab, url }, {}), true, url);
+    M.addToArchive(state, { url, batch: 'b' });
+    assert.deepEqual([state.archive[0].url, state.archive[0].batch], [url, 'b']);
+  }
+  for (const url of ['data:text/html,a', 'blob:https://a/1', 'view-source:https://a/']) assert.equal(M.isClearable({ ...tab, url }, {}), false, url);
+  const count = state.archive.length;
+  for (const url of ['chrome://newtab/', 'about:blank', '']) {
+    assert.equal(M.isClearable({ ...tab, url }, {}), true, url);
+    M.addToArchive(state, { url });
+  }
+  assert.equal(state.archive.length, count); // 空のタブは記録しない
+});

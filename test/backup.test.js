@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../extension/lib/model.js';
-import { createBackup, readBackup } from '../extension/lib/backup.js';
+import { createBackup, readBackup, countSkipped } from '../extension/lib/backup.js';
 
 const link = (id, url = `https://${id}.example/`) => ({ type: 'link', id, url, title: id });
 const roundTrip = (state) => readBackup(JSON.parse(JSON.stringify(createBackup(state))));
@@ -43,4 +43,18 @@ test('お気に入りが上限を超えていても失わない', () => {
   const state = readBackup(wrap({ favorites, spaces: [{ items: [link('p')] }] }));
   assert.equal(state.favorites.length, M.MAX_FAVORITES);
   assert.deepEqual(state.spaces[0].items.map((x) => x.id), ['f12', 'f13', 'p']);
+});
+
+test('日付として扱えない日時は今の時刻にする', () => {
+  const archive = [1e20, -1e20, 'x', null, 5].map((archivedAt) => ({ url: 'https://a/', archivedAt }));
+  const state = readBackup(wrap({ spaces: [{}], archive }));
+  for (const a of state.archive) assert.ok(!Number.isNaN(new Date(a.archivedAt).getTime()));
+  assert.equal(state.archive[4].archivedAt, 5);
+});
+
+test('省いた固定タブの件数を数える。上限を超えて移した分は含めない', () => {
+  const favorites = Array.from({ length: M.MAX_FAVORITES + 2 }, (_, i) => link(`f${i}`));
+  const items = [link('a', 'data:text/html,a'), { type: 'folder', children: [link('b', 'view-source:https://b/'), link('c')] }];
+  const json = wrap({ favorites, spaces: [{ items }] });
+  assert.equal(countSkipped(json, readBackup(json)), 2);
 });

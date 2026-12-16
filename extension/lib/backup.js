@@ -1,6 +1,6 @@
 // データの書き出しと読み込み。読み込むファイルは手で編集されている可能性があるため、
 // 既知の項目だけを検査しながら組み立て直す。
-import { uid, defaultState, COLORS, MAX_FAVORITES, MAX_ARCHIVE, ARCHIVE_MINUTES, clampTextSize } from './model.js';
+import { uid, defaultState, COLORS, MAX_FAVORITES, MAX_ARCHIVE, ARCHIVE_MINUTES, clampTextSize, canOpen } from './model.js';
 
 const APP = 'dilike';
 const FORMAT = 1;
@@ -9,7 +9,12 @@ export const createBackup = (state, now = new Date()) => ({ app: APP, format: FO
 
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 const list = (value) => (Array.isArray(value) ? value.filter((x) => x && typeof x === 'object') : []);
-const canOpen = (url) => typeof url === 'string' && /^(https?|file|chrome|chrome-extension|about):/i.test(url);
+const isDate = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15; // Date で表せる範囲
+
+const countItems = (state) =>
+  [...list(state.favorites), ...list(state.spaces).flatMap((s) => list(s.items)).flatMap((x) => (x.type === 'folder' ? list(x.children) : [x]))].length;
+/** 開けない URL などのために、読み込みで省いたお気に入りと固定タブの件数 */
+export const countSkipped = (json, next) => countItems(json.state) - countItems(next);
 
 export function readBackup(json) {
   if (json?.app !== APP || !json.state) throw new Error('Dilike のバックアップではないようです');
@@ -60,7 +65,7 @@ export function readBackup(json) {
     spaces,
     archive: list(state.archive).filter((a) => canOpen(a.url)).slice(0, MAX_ARCHIVE).map((a) => ({
       id: id(a.id), url: a.url, title: text(a.title, 500) || a.url, spaceId: text(a.spaceId, 64),
-      archivedAt: Number.isFinite(a.archivedAt) ? a.archivedAt : Date.now(),
+      archivedAt: isDate(a.archivedAt) ? a.archivedAt : Date.now(),
     })),
     settings,
   };

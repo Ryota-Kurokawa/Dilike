@@ -1,6 +1,6 @@
 import * as M from './lib/model.js';
 import { parseArc, planImport, countLinks } from './lib/arc.js';
-import { createBackup, readBackup } from './lib/backup.js';
+import { createBackup, readBackup, countSkipped } from './lib/backup.js';
 import { createSwipe, IDLE_MS } from './lib/swipe.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -286,12 +286,13 @@ async function unpin(itemId) {
 }
 
 async function clearToday() {
-  const since = Date.now();
-  const count = await send('clearToday');
-  if (typeof count !== 'number' || !count) return toast('片付けるタブはありません');
+  const done = await send('clearToday');
+  if (!done) return;
+  const { count, batch } = done;
+  if (!count) return toast('片付けるタブはありません');
   toast(`${count} 件のタブを片付けました`, '元に戻す', async () => {
     const { state: latest } = await chrome.storage.local.get('state');
-    const ids = latest.archive.filter((a) => a.archivedAt >= since).map((a) => a.id);
+    const ids = latest.archive.filter((a) => a.batch === batch).map((a) => a.id);
     send('restoreArchived', { ids });
   });
 }
@@ -913,11 +914,13 @@ $('#backup-file').addEventListener('change', async (e) => {
     return;
   }
   const made = new Date(pendingBackup.exportedAt);
+  const skipped = countSkipped(pendingBackup, next);
   $('#restore-preview').replaceChildren(h('ul', {},
     Number.isNaN(made.getTime()) ? null : previewLine('作成日時', made.toLocaleString('ja')),
     previewLine('お気に入り', `${next.favorites.length} 件`),
     ...next.spaces.map((s) => previewLine(`${s.icon} ${s.name}`, `固定 ${countLinks(s.items)} 件`)),
-    previewLine('アーカイブ', `${next.archive.length} 件`)));
+    previewLine('アーカイブ', `${next.archive.length} 件`)),
+    skipped ? h('p', { className: 'note' }, `開けない種類の URL など ${skipped} 件は復元できません。`) : '');
   $('#settings-dialog').close();
   restoreDialog.showModal();
 });
