@@ -824,6 +824,24 @@ function openSettings() {
 }
 $('#set-archive').addEventListener('change', (e) => send('setSettings', { settings: { archiveAfterMinutes: Number(e.target.value) } }));
 $('#set-newest').addEventListener('change', (e) => send('setSettings', { settings: { newestFirst: e.target.checked } }));
+const openSideSetting = () => attempt(chrome.tabs.create({ url: 'chrome://settings/appearance', windowId }));
+$('#open-side').addEventListener('click', openSideSetting);
+$('#open-side-setting').addEventListener('click', openSideSetting);
+$('#dismiss-side-hint').addEventListener('click', () => {
+  localStorage.setItem('sideHintDismissed', '1');
+  updateSideHint();
+});
+
+/** パネルが右側にある間だけ、左側に置く方法を案内する (Chrome 140+) */
+let sideTimer;
+async function updateSideHint() {
+  const layout = await chrome.sidePanel.getLayout?.();
+  const show = layout?.side === 'right' && localStorage.getItem('sideHintDismissed') !== '1';
+  $('#side-hint').hidden = !show;
+  clearTimeout(sideTimer);
+  if (show) sideTimer = setTimeout(updateSideHint, 1000); // 左右の変更を知らせるイベントがないため、案内中だけ確認する
+}
+
 $('#open-shortcuts').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts', windowId }));
 
 const importDialog = $('#import-dialog');
@@ -923,4 +941,4 @@ chrome.storage.onChanged.addListener(async () => {
 });
 
 await send('ping');
-await refresh();
+await Promise.all([refresh(), updateSideHint()]);

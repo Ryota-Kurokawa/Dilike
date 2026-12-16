@@ -17,6 +17,10 @@
   <main id="scroll">
     <div id="results" role="listbox" aria-label="検索結果" hidden></div>
     <div id="sidebar">
+      <div id="side-hint" class="side-hint" hidden>
+        <p>パネルは左側にも置けます。「サイドパネルの位置」を「左」にすると、Arc や Dia と同じ配置になります。</p>
+        <button class="soft" id="open-side-setting">設定を開く</button><button class="soft" id="dismiss-side-hint">このままでよい</button>
+      </div>
       <section id="favorites" class="favorites" aria-label="お気に入り" data-zone="favorites"></section>
       <div id="space-view" class="space-view">
       <section aria-label="固定タブ" data-zone="pinned">
@@ -78,6 +82,7 @@
     </label>
     <label class="setting">新しいタブを上に表示 <input id="set-newest" type="checkbox"></label>
     <p class="note">使っていない「今日」のタブだけが対象です。固定タブ、タブグループ、再生中のタブは残ります。</p>
+    <div class="setting">パネルの位置(左 / 右) <button type="button" class="soft" id="open-side">Chrome の設定を開く</button></div>
     <div class="setting">Arc のデータ <button type="button" class="soft" id="open-import">取り込む…</button></div>
     <p class="note">ショートカットは <button type="button" class="link" id="open-shortcuts">Chrome の設定</button> で変更できます。「現在のページの URL をコピー」に ⌘⇧C を割り当てると、Arc と同じ操作になります。</p>
   </dialog>
