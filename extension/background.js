@@ -37,7 +37,7 @@ async function load() {
     ctx.rt.pool = snapshot ?? [];
     ctx.rt.poolUntil = Date.now() + 120_000;
     for (const tab of await chrome.tabs.query({})) {
-      adopt(ctx, tab);
+      await adopt(ctx, tab);
       if (tab.active) onActive(ctx, tab.windowId, tab.id);
     }
   }
@@ -55,7 +55,8 @@ async function save({ state, rt, before }) {
 
 // ---- タブと所属の対応付け -------------------------------------------------
 
-function adopt({ state, rt }, tab) {
+async function adopt(ctx, tab) {
+  const { state, rt } = ctx;
   if (rt.tabs[tab.id]) return;
   const url = tab.pendingUrl || tab.url || '';
   const match = Date.now() < rt.poolUntil ? M.takeFromPool(state, rt.pool, url) : null;
@@ -67,6 +68,7 @@ function adopt({ state, rt }, tab) {
     url,
     title: tab.title || match?.title || '',
   };
+  await separate(ctx, tab.id, tab.windowId);
 }
 
 function onActive({ state, rt }, windowId, tabId) {
@@ -115,12 +117,21 @@ async function stepSpace(ctx, windowId, step) {
   await switchSpace(ctx, windowId, spaces[(i + step + spaces.length) % spaces.length].id);
 }
 
-function unbindItem({ rt }, itemId, spaceId) {
-  for (const entry of Object.values(rt.tabs)) {
-    if (entry.itemId !== itemId) continue;
-    delete entry.itemId;
-    entry.spaceId = spaceId;
-  }
+/** 固定との対応を外して「今日」のタブにする。付けた名前は引き継ぐ */
+function unbind(entry, item, spaceId) {
+  delete entry.itemId;
+  entry.spaceId = spaceId;
+  if (item?.name) entry.name = item.name;
+}
+
+/** 同じ固定タブが 1 つのウィンドウに 2 枚そろったら、後から来たほうを「今日」に移す。一覧には 1 枚しか出せないため */
+async function separate(ctx, tabId, windowId) {
+  const { state, rt } = ctx;
+  const entry = rt.tabs[tabId];
+  if (!entry?.itemId) return;
+  const twin = (await chrome.tabs.query({ windowId })).some((t) => t.id !== tabId && rt.tabs[t.id]?.itemId === entry.itemId);
+  if (!twin) return;
+  unbind(entry, M.locate(state, entry.itemId)?.item, M.spaceOfTab(state, entry) ?? M.activeSpaceId(state, rt, windowId));
 }
 
 async function clearableTabs({ rt }, query) {
@@ -170,8 +181,7 @@ const actions = {
     const tab = await chrome.tabs.get(tabId);
     if (tab.active) {
       // Chrome に任せると別スペースの隣のタブへ飛ぶことがあるため、先に移動先を決める
-      const spaceId =
-        M.spaceOfTab(ctx.state, ctx.rt.tabs[tabId]) ?? M.activeSpaceId(ctx.state, ctx.rt, tab.windowId);
+      const spaceId = M.activeSpaceId(ctx.state, ctx.rt, tab.windowId);
       const next = await recentInSpace(ctx, tab.windowId, spaceId, tabId);
       const alone = (await chrome.tabs.query({ windowId: tab.windowId })).length === 1;
       if (next) await chrome.tabs.update(next.id, { active: true });
@@ -219,7 +229,7 @@ const actions = {
       bind(ctx, await chrome.tabs.create({ url: found.item.url, windowId }), { itemId, spaceId });
     }
     M.removeItem(ctx.state, itemId);
-    unbindItem(ctx, itemId, spaceId);
+    for (const entry of Object.values(ctx.rt.tabs)) if (entry.itemId === itemId) unbind(entry, found.item, spaceId);
   },
 
   async resetItem(ctx, { itemId, windowId }) {
@@ -285,8 +295,7 @@ const actions = {
     // 開いているタブは閉じず、隣のスペースの「今日」へ移す
     for (const entry of Object.values(ctx.rt.tabs)) {
       if (M.spaceOfTab(ctx.state, entry) !== spaceId) continue;
-      delete entry.itemId;
-      entry.spaceId = fallback;
+      unbind(entry, entry.itemId && M.locate(ctx.state, entry.itemId)?.item, fallback);
     }
     spaces.splice(i, 1);
     for (const [win, id] of Object.entries(ctx.rt.activeSpace)) {
@@ -352,7 +361,7 @@ const actions = {
       entry.spaceId = M.getSpace(next, spaceId)?.id ?? next.spaces[0].id;
       // 対応する固定タブがなくなったタブは「今日」に移し、見えなくなるのを防ぐ
       if (itemId && M.locate(next, itemId)) entry.itemId = itemId;
-      else delete entry.itemId;
+      else unbind(entry, entry.itemId && M.locate(ctx.state, entry.itemId)?.item, entry.spaceId);
     }
     ctx.state = next;
     return before;
@@ -413,7 +422,7 @@ chrome.tabs.onCreated.addListener((tab) => {
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.url === undefined && change.title === undefined) return;
-  mutate((ctx) => {
+  mutate(async (ctx) => {
     const { state, rt } = ctx;
     const entry = rt.tabs[tabId];
     if (!entry) return adopt(ctx, tab);
@@ -424,6 +433,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
         const match = Date.now() < rt.poolUntil ? M.takeFromPool(state, rt.pool, change.url) : null;
         Object.assign(entry, match);
         entry.fresh = false;
+        if (match) await separate(ctx, tabId, tab.windowId);
         if (tab.active) onActive(ctx, tab.windowId, tabId);
       }
     }
@@ -431,8 +441,9 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   }).catch(ignore);
 });
 
+// 戻る先は、閉じたタブの所属ではなく、パネルで見ていたスペース
 const closedInfo = ({ state, rt }, windowId, entry) => ({
-  spaceId: M.spaceOfTab(state, entry) ?? M.activeSpaceId(state, rt, windowId),
+  spaceId: M.activeSpaceId(state, rt, windowId),
   blank: M.isNewTab(entry.url),
 });
 
@@ -456,7 +467,7 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
     const closed = await takeClosed(ctx, windowId, tabId);
     const spaceId = M.spaceOfTab(state, rt.tabs[tabId]);
     if (!closed || !spaceId || spaceId === closed.spaceId) return onActive(ctx, windowId, tabId);
-    // ⌘W などで閉じると Chrome は隣のタブを選ぶ。それが別スペースなら、元のスペースのタブを選び直す
+    // ⌘W などで閉じると Chrome は隣のタブを選ぶ。それが別スペースなら、見ていたスペースのタブを選び直す
     rt.activeSpace[windowId] = closed.spaceId;
     let next = await recentInSpace(ctx, windowId, closed.spaceId);
     if (next) await chrome.tabs.update(next.id, { active: true });
@@ -482,6 +493,10 @@ chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing, windowId }) => {
       M.addToArchive(state, { ...entry, title: entry.name || entry.title });
     }
   }).catch(ignore);
+});
+
+chrome.tabs.onAttached.addListener((tabId, { newWindowId }) => {
+  mutate((ctx) => separate(ctx, tabId, newWindowId)).catch(ignore);
 });
 
 chrome.tabs.onReplaced.addListener((addedId, removedId) => {
