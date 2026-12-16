@@ -88,6 +88,9 @@ main { flex: 1; overflow: hidden auto; padding: 2px 8px 8px; scrollbar-width: th
 .row .main > .chevron { width: calc(var(--size) - 1px); height: calc(var(--size) - 1px); transition: transform .12s; }
 .row[data-open=true] .chevron { transform: rotate(90deg); }
 .folder .title, .group .title { font-weight: 550; }
+/* 閉じた見出し: 表示中のタブが中にあれば行ごと、開いているだけなら点で示す */
+.row[data-within=active] { background: var(--active); box-shadow: var(--shadow); }
+.row[data-within=open] .sub::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 6px; border-radius: 2px; vertical-align: middle; background: var(--muted); }
 .dot { width: 10px; height: 10px; margin: 0 3px; border-radius: 4px; flex: none; background: var(--group); }
 .in-group::before { content: ""; position: absolute; left: -9px; top: 0; bottom: -2px; width: 2px; background: var(--group); }
 .split { gap: 2px; padding: 2px; background: var(--tile); }

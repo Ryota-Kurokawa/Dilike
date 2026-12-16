@@ -96,6 +96,9 @@ function itemView(item, depth = 0) {
   };
 }
 
+// 閉じた見出しの中に何があるか。中身を隠しても、表示中のタブの居場所が分かるようにする
+const within = (inner) => (inner.some((t) => t?.active) ? 'active' : inner.some(Boolean) ? 'open' : undefined);
+
 function pinnedRows(space) {
   const rows = [];
   for (const item of space.items) {
@@ -103,9 +106,11 @@ function pinnedRows(space) {
       rows.push(itemView(item));
       continue;
     }
-    rows.push({ kind: 'folder', key: `f${item.id}`, itemId: item.id, title: item.name, open: !item.collapsed, count: item.children.length, depth: 0 });
-    // 閉じたフォルダでも、開いている項目は見えるようにする
-    for (const child of item.children) if (!item.collapsed || tabOfItem(child.id)) rows.push(itemView(child, 1));
+    rows.push({
+      kind: 'folder', key: `f${item.id}`, itemId: item.id, title: item.name, open: !item.collapsed, count: item.children.length, depth: 0,
+      within: item.collapsed ? within(item.children.map((child) => tabOfItem(child.id))) : undefined,
+    });
+    if (!item.collapsed) for (const child of item.children) rows.push(itemView(child, 1));
   }
   return rows;
 }
@@ -125,12 +130,14 @@ function todayRows() {
     const group = groups.find((g) => g.id === tab.groupId);
     if (group && !seenGroups.has(group.id)) {
       seenGroups.add(group.id);
+      const members = list.filter((t) => t.groupId === group.id);
       rows.push({
         kind: 'group', key: `g${group.id}`, groupId: group.id, depth: 0, open: !group.collapsed,
-        title: group.title || '名前のないグループ', color: group.color, count: list.filter((t) => t.groupId === group.id).length,
+        title: group.title || '名前のないグループ', color: group.color, count: members.length,
+        within: group.collapsed ? within(members) : undefined,
       });
     }
-    if (group?.collapsed && !tab.active) continue;
+    if (group?.collapsed) continue;
     const common = { depth: group ? 1 : 0, color: group?.color };
     const pair = inSplit(tab) ? list.filter((t) => t.splitViewId === tab.splitViewId) : [];
     if (pair.length > 1) {
@@ -222,7 +229,7 @@ function buildRow(v) {
     el.setAttribute('aria-current', v.active);
     return el;
   }
-  const data = { key: v.key, kind: v.kind, item: v.itemId, tab: v.tabId, group: v.groupId, active: v.active, open: v.open, asleep: v.asleep, depth: v.depth };
+  const data = { key: v.key, kind: v.kind, item: v.itemId, tab: v.tabId, group: v.groupId, active: v.active, open: v.open, asleep: v.asleep, depth: v.depth, within: v.within };
   if (v.kind === 'tile') {
     const el = h('button', { className: 'tile', title: v.title, 'aria-label': v.title, draggable: true, data: { ...data, act: 'open' } }, favImg(v.icon));
     if (v.active) el.setAttribute('aria-current', 'true');
@@ -241,7 +248,7 @@ function buildRow(v) {
   const isHead = v.kind === 'folder' || v.kind === 'group';
   const main = h('button', { className: 'main', title: v.title, data: { act: isHead ? 'toggle' : 'open' } });
   if (isHead) main.setAttribute('aria-expanded', v.open);
-  if (v.active) main.setAttribute('aria-current', 'true');
+  if (v.active || v.within === 'active') main.setAttribute('aria-current', 'true');
   if (v.kind === 'folder') main.append(icon('folder'));
   else if (v.kind === 'group') main.append(h('span', { className: 'dot' }));
   else main.append(favImg(v.icon));
