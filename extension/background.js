@@ -34,7 +34,7 @@ async function load() {
   };
   if (!runtime) {
     // ブラウザの再起動直後、または拡張機能の読み込み直後
-    ctx.rt.pool = snapshot ?? [];
+    ctx.rt.pool = (snapshot ?? []).map((entry) => ({ closedAt: Date.now(), ...entry }));
     ctx.rt.poolUntil = Date.now() + 120_000;
     for (const tab of await chrome.tabs.query({})) {
       await adopt(ctx, tab);
@@ -347,6 +347,7 @@ const actions = {
 
   deleteArchived(ctx, { ids }) {
     ctx.state.archive = ids ? ctx.state.archive.filter((a) => !ids.includes(a.id)) : [];
+    if (!ids) ctx.rt.pool = []; // すべて消去なら、閉じたウィンドウの控えにも URL を残さない
   },
 
   /** 今のデータを丸ごと置き換える。取り消しに使えるよう、置き換える前の状態を返す */
@@ -488,7 +489,7 @@ chrome.tabs.onRemoved.addListener((tabId, { isWindowClosing, windowId }) => {
     if (isWindowClosing) {
       // ブラウザ終了やウィンドウを閉じた場合は、復元に備えて所属を控えておく
       if (rt.activeTab[windowId] === tabId) entry.seen = Date.now();
-      if (M.isWebUrl(entry.url)) rt.pool = [entry, ...rt.pool].slice(0, M.MAX_POOL);
+      if (M.isWebUrl(entry.url)) rt.pool = [{ ...entry, closedAt: Date.now() }, ...rt.pool].slice(0, M.MAX_POOL);
     } else if (!entry.itemId) {
       M.addToArchive(state, { ...entry, title: entry.name || entry.title });
     }
@@ -525,6 +526,8 @@ chrome.windows.onRemoved.addListener((windowId) => {
 chrome.alarms.onAlarm.addListener(({ name }) => {
   if (name !== ALARM) return;
   mutate(async (ctx) => {
+    // 起動直後は復元と照合している最中なので、控えを減らさない
+    if (Date.now() > ctx.rt.poolUntil) ctx.rt.pool = M.freshPool(ctx.rt.pool);
     const stale = (await clearableTabs(ctx, {})).filter((t) => M.isStale(ctx.rt.tabs[t.id], ctx.state.settings));
     if (stale.length) await chrome.tabs.remove(stale.map((t) => t.id));
   }).catch(ignore);

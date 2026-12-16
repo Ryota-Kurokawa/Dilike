@@ -111,3 +111,12 @@ test('片付けるのは、アーカイブから開き直せるタブと空の�
   }
   assert.equal(state.archive.length, count); // 空のタブは記録しない
 });
+
+test('閉じたウィンドウの控えは期限で消え、対応付けた後に日時を残さない', () => {
+  const now = 1e12;
+  const day = 86_400_000;
+  const pool = [{ url: 'https://new/', closedAt: now - day }, { url: 'https://old/', closedAt: now - (M.POOL_DAYS + 1) * day }];
+  const left = M.freshPool(pool, now);
+  assert.deepEqual(left.map((p) => p.url), ['https://new/']);
+  assert.deepEqual(M.takeFromPool(M.defaultState(), left, 'https://new/'), { url: 'https://new/' });
+});

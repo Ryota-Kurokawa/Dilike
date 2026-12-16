@@ -3,6 +3,7 @@
 export const MAX_FAVORITES = 12;
 export const MAX_ARCHIVE = 300;
 export const MAX_POOL = 300;
+export const POOL_DAYS = 7; // 閉じたウィンドウのタブを、復元に備えて控えておく日数
 export const COLORS = ['violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose', 'slate'];
 
 export const ARCHIVE_MINUTES = [720, 1440, 10080, 43200, 0]; // 0 は自動アーカイブなし
@@ -168,10 +169,13 @@ export function takeFromPool(state, pool, url) {
   if (!isWebUrl(url)) return null;
   const i = pool.findIndex((p) => p.url === url);
   if (i < 0) return null;
-  const [found] = pool.splice(i, 1);
+  const [{ closedAt, ...found }] = pool.splice(i, 1);
   if (found.itemId && !locate(state, found.itemId)) delete found.itemId;
   return found;
 }
+
+/** 期限を過ぎた控えを除く。閲覧した URL をいつまでも残さないため */
+export const freshPool = (pool, now = Date.now()) => pool.filter((p) => now - p.closedAt < POOL_DAYS * 86_400_000);
 
 export function snapshotOf(rt) {
   const open = Object.values(rt.tabs).filter((t) => isWebUrl(t.url));
