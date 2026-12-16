@@ -30,7 +30,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); overflow: hidden; user-select: none; transition: background-color .2s; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); overflow: hidden; user-select: none; transition: background-color .32s; }
 button, input, select { font: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -45,7 +45,9 @@ button { border: 0; background: none; padding: 0; cursor: default; }
 .search input::placeholder { color: var(--muted); }
 
 main { flex: 1; overflow: hidden auto; padding: 2px 8px 8px; scrollbar-width: thin; overscroll-behavior: contain; }
-#sidebar { min-height: 100%; display: flex; flex-direction: column; }
+#sidebar { position: relative; min-height: 100%; display: flex; flex-direction: column; }
+.space-view { flex: 1; display: flex; flex-direction: column; will-change: transform; }
+.space-view.leaving { position: absolute; left: 0; width: 100%; pointer-events: none; }
 .today { flex: 1; }
 
 .favorites { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; padding-bottom: 8px; }

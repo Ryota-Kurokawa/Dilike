@@ -1,5 +1,6 @@
 import * as M from './lib/model.js';
 import { parseArc, planImport, countLinks } from './lib/arc.js';
+import { createSwipe, IDLE_MS } from './lib/swipe.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const windowId = (await chrome.windows.getCurrent()).id;
@@ -167,6 +168,7 @@ function render() {
   }
   dirty = false;
   const space = currentSpace();
+  const slide = prepareSlide(space.id);
   document.documentElement.dataset.color = space.color;
   $('#space-title').textContent = `${space.icon}  ${space.name}`;
 
@@ -180,6 +182,7 @@ function render() {
 
   const live = new Set([...favViews, ...pinned, ...today].map((v) => v.key));
   for (const key of cache.keys()) if (!/^(p|hint)/.test(key) && !live.has(key)) cache.delete(key);
+  slide?.();
 }
 
 // ---- DOM 生成 ----------------------------------------------------------------
@@ -672,20 +675,79 @@ document.addEventListener('keydown', (e) => {
 
 // ---- 横スワイプでスペース切り替え ------------------------------------------------------
 
-let swipe = 0, swipeLocked = false, swipeTimer;
-$('#scroll').addEventListener('wheel', (e) => {
-  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+// 指の動きに合わせて一覧を動かし、切り替わったら前後のスペースを入れ替わりに滑らせる。
+// お気に入りは全スペース共通なので動かさない。
+
+const view = $('#space-view');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const SLIDE = { duration: 320, easing: 'cubic-bezier(.22, .8, .24, 1)' };
+let shown = null; // 表示中のスペース
+let offset = 0; // スワイプで動かしている量
+let direction = 0; // スワイプで決まった向き
+let settleTimer;
+
+function setOffset(x) {
+  offset = x;
+  view.style.transform = x ? `translateX(${x}px)` : '';
+}
+
+/** 切り替わらなかったときに元の位置へ戻す */
+function settle() {
+  direction = 0;
+  if (!offset) return;
+  const from = offset;
+  setOffset(0);
+  view.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], { ...SLIDE, duration: 200 });
+}
+
+/** スペースが変わるなら、描き替える前の姿を写し取り、描き替えた後に呼ぶ関数を返す */
+function prepareSlide(nextId) {
+  const previous = shown;
+  shown = nextId;
+  if (!previous || previous === nextId) return null;
+  const index = (id) => state.spaces.findIndex((s) => s.id === id);
+  const dir = direction || (index(nextId) > index(previous) ? 1 : -1);
+  const from = offset;
+  clearTimeout(settleTimer);
+  direction = 0;
+  setOffset(0);
+  document.querySelectorAll('.leaving').forEach((el) => el.remove());
+  view.getAnimations().forEach((a) => a.cancel());
+  if (calm.matches) return null;
+
+  const old = view.cloneNode(true);
+  old.removeAttribute('id');
+  old.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+  old.classList.add('leaving');
+  old.inert = true;
+  old.style.top = `${view.offsetTop}px`;
+  return () => {
+    const width = view.offsetWidth + 16;
+    view.after(old);
+    view.animate([{ transform: `translateX(${dir * width + from}px)` }, { transform: 'none' }], SLIDE);
+    old.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${-dir * width}px)` }], { ...SLIDE, fill: 'forwards' })
+      .finished.then(() => old.remove(), () => {});
+  };
+}
+
+const swipe = createSwipe();
+document.addEventListener('wheel', (e) => {
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY) || e.target.closest('dialog, .menu')) return;
+  const bar = $('#spaces');
+  if (bar.contains(e.target) && bar.scrollWidth > bar.clientWidth) return; // 並びきらないときは欄のスクロールを優先
   e.preventDefault();
-  clearTimeout(swipeTimer);
-  swipeTimer = setTimeout(() => {
-    swipe = 0;
-    swipeLocked = false;
-  }, 120);
-  if (swipeLocked) return; // 慣性スクロールで連続して切り替わるのを防ぐ
-  swipe += e.deltaX;
-  if (Math.abs(swipe) < 80) return;
-  swipeLocked = true;
-  send('stepSpace', { step: Math.sign(swipe) });
+  if (!state || editing || drag) return;
+  const move = swipe(e.deltaX, e.timeStamp);
+  if (move.offset === null) return;
+  clearTimeout(settleTimer);
+  if (!calm.matches) setOffset(-move.offset);
+  if (move.step && state.spaces.length > 1) {
+    direction = move.step;
+    send('stepSpace', { step: move.step });
+    settleTimer = setTimeout(settle, 1000); // 切り替えに失敗した場合の保険
+  } else {
+    settleTimer = setTimeout(settle, IDLE_MS + 20);
+  }
 }, { passive: false });
 
 // ---- ダイアログ ------------------------------------------------------------------
