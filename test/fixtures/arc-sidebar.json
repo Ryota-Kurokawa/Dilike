@@ -1,0 +1,297 @@
+{
+ "version": 1,
+ "sidebar": {
+  "containers": [
+   {
+    "global": {}
+   },
+   {
+    "topAppsContainerIDs": [
+     {
+      "default": true
+     },
+     "top"
+    ],
+    "spaces": [
+     "W",
+     {
+      "id": "W",
+      "title": "仕事",
+      "containerIDs": [
+       "pinned",
+       "wp",
+       "unpinned",
+       "wu"
+      ],
+      "customInfo": {
+       "iconType": {
+        "emoji_v2": "💼"
+       },
+       "windowTheme": {
+        "primaryColorPalette": {
+         "midTone": {
+          "red": 0.2,
+          "green": 0.45,
+          "blue": 0.95,
+          "alpha": 1
+         }
+        }
+       }
+      }
+     },
+     "P",
+     {
+      "id": "P",
+      "title": "私用",
+      "containerIDs": [
+       "unpinned",
+       "pu",
+       "pinned",
+       "pp"
+      ],
+      "customInfo": {
+       "iconType": {
+        "icon": "star"
+       },
+       "windowTheme": {
+        "primaryColorPalette": {
+         "midTone": {
+          "red": 0.9,
+          "green": 0.3,
+          "blue": 0.5,
+          "alpha": 1
+         }
+        }
+       }
+      }
+     }
+    ],
+    "items": [
+     "top",
+     {
+      "id": "top",
+      "title": null,
+      "childrenIds": [
+       "cal"
+      ],
+      "data": {
+       "itemContainer": {}
+      }
+     },
+     "cal",
+     {
+      "id": "cal",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://cal.example/",
+        "savedTitle": "Calendar"
+       }
+      }
+     },
+     "wp",
+     {
+      "id": "wp",
+      "title": null,
+      "childrenIds": [
+       "mail",
+       "docs",
+       "split",
+       "internal"
+      ],
+      "data": {
+       "itemContainer": {}
+      }
+     },
+     "mail",
+     {
+      "id": "mail",
+      "title": "メール",
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://mail.example/",
+        "savedTitle": "Inbox"
+       }
+      }
+     },
+     "docs",
+     {
+      "id": "docs",
+      "title": "資料",
+      "childrenIds": [
+       "design",
+       "old",
+       "insplit"
+      ],
+      "data": {
+       "list": {}
+      }
+     },
+     "design",
+     {
+      "id": "design",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://docs.example/design",
+        "savedTitle": "設計"
+       }
+      }
+     },
+     "old",
+     {
+      "id": "old",
+      "title": "古い資料",
+      "childrenIds": [
+       "o1"
+      ],
+      "data": {
+       "list": {}
+      }
+     },
+     "o1",
+     {
+      "id": "o1",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://docs.example/old",
+        "savedTitle": "旧版"
+       }
+      }
+     },
+     "insplit",
+     {
+      "id": "insplit",
+      "title": null,
+      "childrenIds": [
+       "sa"
+      ],
+      "data": {
+       "splitView": {}
+      }
+     },
+     "sa",
+     {
+      "id": "sa",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://a.example/",
+        "savedTitle": "分割A"
+       }
+      }
+     },
+     "split",
+     {
+      "id": "split",
+      "title": null,
+      "childrenIds": [
+       "l",
+       "r"
+      ],
+      "data": {
+       "splitView": {}
+      }
+     },
+     "l",
+     {
+      "id": "l",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://l.example/",
+        "savedTitle": "左"
+       }
+      }
+     },
+     "r",
+     {
+      "id": "r",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://r.example/",
+        "savedTitle": "右"
+       }
+      }
+     },
+     "internal",
+     {
+      "id": "internal",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "arc://settings",
+        "savedTitle": "設定"
+       }
+      }
+     },
+     "wu",
+     {
+      "id": "wu",
+      "title": null,
+      "childrenIds": [
+       "tmp"
+      ],
+      "data": {
+       "itemContainer": {}
+      }
+     },
+     "tmp",
+     {
+      "id": "tmp",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://tmp.example/",
+        "savedTitle": "一時"
+       }
+      }
+     },
+     "pp",
+     {
+      "id": "pp",
+      "title": null,
+      "childrenIds": [
+       "home"
+      ],
+      "data": {
+       "itemContainer": {}
+      }
+     },
+     "home",
+     {
+      "id": "home",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "tab": {
+        "savedURL": "https://home.example/",
+        "savedTitle": "自宅"
+       }
+      }
+     },
+     "pu",
+     {
+      "id": "pu",
+      "title": null,
+      "childrenIds": [],
+      "data": {
+       "itemContainer": {}
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -76,7 +76,20 @@
     </label>
     <label class="setting">新しいタブを上に表示 <input id="set-newest" type="checkbox"></label>
     <p class="note">使っていない「今日」のタブだけが対象です。固定タブ、タブグループ、再生中のタブは残ります。</p>
+    <div class="setting">Arc のデータ <button type="button" class="soft" id="open-import">取り込む…</button></div>
     <p class="note">ショートカットは <button type="button" class="link" id="open-shortcuts">Chrome の設定</button> で変更できます。</p>
+  </dialog>
+
+  <dialog id="import-dialog">
+    <div class="dialog-head"><h2>Arc から取り込む</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <p class="note">お気に入り、スペース、フォルダ、固定タブを追加します。今あるデータは変わりません。</p>
+    <ol class="steps">
+      <li>ファイルの場所をコピーします。<button type="button" class="soft" id="copy-arc-path">場所をコピー</button></li>
+      <li><span id="import-hint"></span><button type="button" class="soft" id="pick-arc">ファイルを選ぶ</button></li>
+    </ol>
+    <input id="arc-file" type="file" accept=".json,application/json" hidden>
+    <div id="import-preview" role="status"></div>
+    <div class="buttons"><span></span><button type="button" data-close>キャンセル</button><button type="button" class="primary" id="run-import" disabled>取り込む</button></div>
   </dialog>
 
   <svg hidden>

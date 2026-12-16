@@ -1,4 +1,5 @@
 import * as M from './lib/model.js';
+import { parseArc, planImport, countLinks } from './lib/arc.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const windowId = (await chrome.windows.getCurrent()).id;
@@ -757,6 +758,71 @@ function openSettings() {
 $('#set-archive').addEventListener('change', (e) => send('setSettings', { settings: { archiveAfterMinutes: Number(e.target.value) } }));
 $('#set-newest').addEventListener('change', (e) => send('setSettings', { settings: { newestFirst: e.target.checked } }));
 $('#open-shortcuts').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts', windowId }));
+
+const importDialog = $('#import-dialog');
+const isMac = navigator.userAgentData?.platform === 'macOS';
+const ARC_PATH = isMac
+  ? '~/Library/Application Support/Arc/StorableSidebar.json'
+  : '%LOCALAPPDATA%\\Packages\\TheBrowserCompany.Arc_ttt1ap7aakyb4\\LocalCache\\Local\\Arc\\StorableSidebar.json';
+let parsedArc = null;
+
+$('#import-hint').textContent = isMac
+  ? 'ファイル選択の画面で ⌘⇧G を押し、貼り付けて開きます。'
+  : 'ファイル選択の画面で「ファイル名」の欄に貼り付けて開きます。';
+
+function resetImport() {
+  parsedArc = null;
+  $('#arc-file').value = ''; // 同じファイルを選び直しても change が起きるようにする
+  $('#import-preview').replaceChildren();
+  $('#run-import').disabled = true;
+}
+
+$('#open-import').addEventListener('click', () => {
+  $('#settings-dialog').close();
+  resetImport();
+  importDialog.showModal();
+});
+$('#copy-arc-path').addEventListener('click', async (e) => {
+  await navigator.clipboard.writeText(ARC_PATH);
+  e.target.textContent = 'コピーしました';
+  setTimeout(() => (e.target.textContent = '場所をコピー'), 2000);
+});
+$('#pick-arc').addEventListener('click', () => $('#arc-file').click());
+
+$('#arc-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  resetImport();
+  const preview = $('#import-preview');
+  try {
+    parsedArc = parseArc(JSON.parse(text));
+  } catch (error) {
+    preview.textContent = error instanceof SyntaxError ? 'JSON として読み取れませんでした' : error.message;
+    return;
+  }
+  const plan = planImport(state, parsedArc);
+  const line = (label, value) => h('li', {}, h('span', {}, label), h('span', {}, value));
+  const note = (text) => h('p', { className: 'note' }, text);
+  preview.append(
+    h('ul', {},
+      line('お気に入り', `${plan.favorites.length} 件`),
+      ...plan.spaces.map((s) => line(`${s.icon} ${s.name}`, `固定 ${countLinks(s.items)} 件`))),
+    ...[
+      plan.overflow.length && note(`お気に入りの上限(${M.MAX_FAVORITES} 件)を超える ${plan.overflow.length} 件は固定タブに入ります。`),
+      plan.today && note(`固定していない ${plan.today} 件はアーカイブに入ります。`),
+      plan.alreadyImported && note(`取り込み済みのスペース ${plan.alreadyImported} 件は省きます。`),
+      plan.skipped && note(`Arc の内部ページなど ${plan.skipped} 件は取り込めません。`),
+    ].filter(Boolean),
+  );
+  $('#run-import').disabled = !(plan.spaces.length || plan.favorites.length || plan.overflow.length);
+});
+$('#run-import').addEventListener('click', async () => {
+  $('#run-import').disabled = true;
+  const done = await send('importArc', { parsed: parsedArc });
+  importDialog.close();
+  if (done) toast('Arc のデータを取り込みました');
+});
 
 let toastTimer;
 function toast(message, action, run) {

@@ -1,4 +1,5 @@
 import * as M from './lib/model.js';
+import { applyImport } from './lib/arc.js';
 
 const ALARM = 'auto-archive';
 const NO_GROUP = -1;
@@ -306,6 +307,11 @@ const actions = {
 
   deleteArchived(ctx, { ids }) {
     ctx.state.archive = ids ? ctx.state.archive.filter((a) => !ids.includes(a.id)) : [];
+  },
+
+  importArc(ctx, { parsed, windowId }) {
+    const spaceId = applyImport(ctx.state, parsed);
+    if (spaceId) ctx.rt.activeSpace[windowId] = spaceId;
   },
 
   setSettings(ctx, { settings }) {
