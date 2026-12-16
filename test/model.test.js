@@ -90,3 +90,7 @@ test('固定 URL からの移動判定はハッシュを無視する', () => {
   assert.equal(M.hasDrifted({ url: 'https://a/x' }, 'https://a/y'), true);
   assert.equal(M.hasDrifted({ url: 'https://a/x' }, ''), false);
 });
+
+test('文字サイズは範囲内に収め、未設定なら標準にする', () => {
+  assert.deepEqual([5, 16.4, 99, undefined, 'x'].map(M.clampTextSize), [M.TEXT_SIZE.min, 16, M.TEXT_SIZE.max, 13, 13]);
+});

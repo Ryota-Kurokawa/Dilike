@@ -170,6 +170,7 @@ function render() {
   const space = currentSpace();
   const slide = prepareSlide(space.id);
   document.documentElement.dataset.color = space.color;
+  showTextSize(M.clampTextSize(state.settings.textSize));
   $('#space-title').textContent = `${space.icon}  ${space.name}`;
 
   const favViews = state.favorites.map((f) => ({ ...itemView(f), kind: 'tile' }));
@@ -202,6 +203,7 @@ function h(tag, props = {}, ...children) {
 function icon(name, cls = '') {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('class', `icon ${cls}`);
+  svg.setAttribute('viewBox', '0 0 16 16');
   svg.append(document.createElementNS('http://www.w3.org/2000/svg', 'use'));
   svg.firstChild.setAttribute('href', `#i-${name}`);
   return svg;
@@ -817,7 +819,22 @@ function renderArchive() {
 $('#archive-filter').addEventListener('input', renderArchive);
 $('#archive-clear').addEventListener('click', () => confirm('アーカイブをすべて消去しますか?') && send('deleteArchived'));
 
+const sizeInput = $('#set-size');
+Object.assign(sizeInput, { min: M.TEXT_SIZE.min, max: M.TEXT_SIZE.max });
+function showTextSize(size) {
+  document.documentElement.style.setProperty('--size', `${size}px`);
+}
+const labelSize = () => ($('#size-value').textContent = `${sizeInput.value} px${Number(sizeInput.value) === M.TEXT_SIZE.default ? '(標準)' : ''}`);
+sizeInput.addEventListener('input', () => {
+  state.settings.textSize = Number(sizeInput.value); // 動かしている間も、その場で見た目に反映する
+  showTextSize(state.settings.textSize);
+  labelSize();
+});
+sizeInput.addEventListener('change', () => send('setSettings', { settings: { textSize: Number(sizeInput.value) } }));
+
 function openSettings() {
+  sizeInput.value = M.clampTextSize(state.settings.textSize);
+  labelSize();
   $('#set-archive').value = String(state.settings.archiveAfterMinutes);
   $('#set-newest').checked = state.settings.newestFirst;
   $('#settings-dialog').showModal();

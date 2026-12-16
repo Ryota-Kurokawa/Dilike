@@ -5,6 +5,11 @@ export const MAX_ARCHIVE = 300;
 export const MAX_POOL = 300;
 export const COLORS = ['violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose', 'slate'];
 
+export const TEXT_SIZE = { min: 11, max: 24, default: 13 };
+
+export const clampTextSize = (value) =>
+  Number.isFinite(value) ? Math.min(TEXT_SIZE.max, Math.max(TEXT_SIZE.min, Math.round(value))) : TEXT_SIZE.default;
+
 export const uid = () => crypto.randomUUID();
 
 export function createSpace({ name = '新しいスペース', icon = '✨', color = 'blue' } = {}) {
@@ -17,7 +22,7 @@ export function defaultState() {
     favorites: [],
     spaces: [createSpace({ name: 'ホーム', icon: '🏠', color: 'violet' })],
     archive: [],
-    settings: { archiveAfterMinutes: 720, newestFirst: true },
+    settings: { archiveAfterMinutes: 720, newestFirst: true, textSize: TEXT_SIZE.default },
   };
 }
 

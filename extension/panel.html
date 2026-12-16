@@ -8,7 +8,7 @@
 <body>
   <header class="top">
     <label class="search">
-      <svg class="icon"><use href="#i-search"/></svg>
+      <svg class="icon" viewBox="0 0 16 16"><use href="#i-search"/></svg>
       <input id="search" type="search" placeholder="検索または URL を入力" aria-label="検索または URL を入力"
         autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="results">
     </label>
@@ -26,13 +26,13 @@
       <section aria-label="固定タブ" data-zone="pinned">
         <div class="space-head">
           <button id="space-title" class="space-title" data-act="edit-space" title="スペースを編集"></button>
-          <button class="icon-btn" data-act="new-folder" title="フォルダを作成" aria-label="フォルダを作成"><svg class="icon"><use href="#i-folder-plus"/></svg></button>
+          <button class="icon-btn" data-act="new-folder" title="フォルダを作成" aria-label="フォルダを作成"><svg class="icon" viewBox="0 0 16 16"><use href="#i-folder-plus"/></svg></button>
         </div>
         <div id="pinned" class="list"></div>
       </section>
       <section aria-label="今日のタブ" data-zone="today" class="today">
         <div class="divider"><span></span><button id="clear" data-act="clear" title="固定していないタブをアーカイブ">クリア</button></div>
-        <button class="new-tab" data-act="new-tab"><svg class="icon"><use href="#i-plus"/></svg>新しいタブ</button>
+        <button class="new-tab" data-act="new-tab"><svg class="icon" viewBox="0 0 16 16"><use href="#i-plus"/></svg>新しいタブ</button>
         <div id="today" class="list"></div>
       </section>
       </div>
@@ -40,10 +40,10 @@
   </main>
 
   <footer>
-    <button class="icon-btn" data-act="archive" title="アーカイブ" aria-label="アーカイブ"><svg class="icon"><use href="#i-archive"/></svg></button>
+    <button class="icon-btn" data-act="archive" title="アーカイブ" aria-label="アーカイブ"><svg class="icon" viewBox="0 0 16 16"><use href="#i-archive"/></svg></button>
     <nav id="spaces" class="spaces" aria-label="スペース"></nav>
-    <button class="icon-btn" data-act="add-space" title="スペースを追加" aria-label="スペースを追加"><svg class="icon"><use href="#i-plus"/></svg></button>
-    <button class="icon-btn" data-act="settings" title="設定" aria-label="設定"><svg class="icon"><use href="#i-gear"/></svg></button>
+    <button class="icon-btn" data-act="add-space" title="スペースを追加" aria-label="スペースを追加"><svg class="icon" viewBox="0 0 16 16"><use href="#i-plus"/></svg></button>
+    <button class="icon-btn" data-act="settings" title="設定" aria-label="設定"><svg class="icon" viewBox="0 0 16 16"><use href="#i-gear"/></svg></button>
   </footer>
 
   <div id="menu" class="menu" role="menu" hidden></div>
@@ -66,14 +66,19 @@
   </dialog>
 
   <dialog id="archive-dialog" class="tall">
-    <div class="dialog-head"><h2>アーカイブ</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2>アーカイブ</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon" viewBox="0 0 16 16"><use href="#i-close"/></svg></button></div>
     <input id="archive-filter" type="search" placeholder="アーカイブを検索" aria-label="アーカイブを検索">
     <div id="archive-list" class="list"></div>
     <div class="buttons"><button type="button" class="danger" id="archive-clear">すべて消去</button></div>
   </dialog>
 
   <dialog id="settings-dialog">
-    <div class="dialog-head"><h2>設定</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2>設定</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon" viewBox="0 0 16 16"><use href="#i-close"/></svg></button></div>
+    <div class="size-setting">
+      <div class="setting"><label for="set-size">タブの文字サイズ</label> <output id="size-value" for="set-size"></output></div>
+      <div class="slider"><span class="small" aria-hidden="true">あ</span><input id="set-size" type="range" step="1"><span class="large" aria-hidden="true">あ</span></div>
+      <div class="row" aria-hidden="true"><div class="main"><svg class="icon" viewBox="0 0 16 16"><use href="#i-globe"/></svg><span class="title">タブの見え方の見本</span></div></div>
+    </div>
     <label class="setting">自動アーカイブ
       <select id="set-archive">
         <option value="720">12 時間後</option><option value="1440">24 時間後</option>
@@ -88,7 +93,7 @@
   </dialog>
 
   <dialog id="import-dialog">
-    <div class="dialog-head"><h2>Arc から取り込む</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <div class="dialog-head"><h2>Arc から取り込む</h2><button type="button" class="icon-btn" data-close aria-label="閉じる"><svg class="icon" viewBox="0 0 16 16"><use href="#i-close"/></svg></button></div>
     <p class="note">お気に入り、スペース、フォルダ、固定タブを追加します。今あるデータは変わりません。</p>
     <ol class="steps">
       <li>ファイルの場所をコピーします。<button type="button" class="soft" id="copy-arc-path">場所をコピー</button></li>
