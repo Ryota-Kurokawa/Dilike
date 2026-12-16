@@ -23,7 +23,12 @@ let dirty = false;
 // ---- 通信 ------------------------------------------------------------------
 
 async function send(type, payload = {}) {
-  const res = await chrome.runtime.sendMessage({ type, windowId, ...payload });
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage({ type, windowId, ...payload });
+  } catch {
+    res = { error: 'Dilike と通信できませんでした。パネルを開き直してください' };
+  }
   if (!res?.ok) {
     toast(res?.error ?? '操作に失敗しました');
     return undefined;
@@ -410,9 +415,19 @@ menu.addEventListener('keydown', (e) => {
   e.stopPropagation();
 });
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    toast('コピーできませんでした');
+    return false;
+  }
+}
+
 async function copyUrl(url) {
-  await navigator.clipboard.writeText(url);
-  toast('URL をコピーしました');
+  const copied = await copyText(url);
+  if (copied) toast('URL をコピーしました');
 }
 
 function splitEntry(t) {
@@ -955,7 +970,7 @@ $('#open-import').addEventListener('click', () => {
   importDialog.showModal();
 });
 $('#copy-arc-path').addEventListener('click', async (e) => {
-  await navigator.clipboard.writeText(ARC_PATH);
+  if (!(await copyText(ARC_PATH))) return;
   e.target.textContent = 'コピーしました';
   setTimeout(() => (e.target.textContent = '場所をコピー'), 2000);
 });
