@@ -1,0 +1,178 @@
+// Chrome API に依存しない純粋なデータ操作。Service Worker とパネルの両方から使う。
+
+export const MAX_FAVORITES = 12;
+export const MAX_ARCHIVE = 300;
+export const MAX_POOL = 300;
+export const COLORS = ['violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose', 'slate'];
+
+export const uid = () => crypto.randomUUID();
+
+export function createSpace({ name = '新しいスペース', icon = '✨', color = 'blue' } = {}) {
+  return { id: uid(), name, icon, color, items: [] };
+}
+
+export function defaultState() {
+  return {
+    version: 1,
+    favorites: [],
+    spaces: [createSpace({ name: 'ホーム', icon: '🏠', color: 'violet' })],
+    archive: [],
+    settings: { archiveAfterMinutes: 720, newestFirst: true },
+  };
+}
+
+export function defaultRuntime() {
+  return {
+    tabs: {}, // tabId -> { spaceId, itemId, url, title, name, seen, fresh }
+    activeSpace: {}, // windowId -> spaceId
+    activeTab: {}, // windowId -> tabId
+    lastTab: {}, // `${windowId}:${spaceId}` -> tabId
+    pool: [], // 再起動やウィンドウ復元時に、URL から所属を復元するための控え
+    poolUntil: 0,
+  };
+}
+
+export const isWebUrl = (url) => /^(https?|file):/i.test(url ?? '');
+export const isNewTab = (url) => !url || /^chrome:\/\/(newtab|new-tab-page)/.test(url);
+
+const withoutHash = (url) => (url ?? '').split('#')[0];
+/** 固定タブが登録時の URL から移動しているか */
+export const hasDrifted = (item, url) => Boolean(url) && withoutHash(item.url) !== withoutHash(url);
+
+/** お気に入り・固定・フォルダを横断してアイテムを探す */
+export function locate(state, id) {
+  const inList = (list, extra) => {
+    const index = list.findIndex((x) => x.id === id);
+    return index < 0 ? null : { item: list[index], list, index, ...extra };
+  };
+  const fav = inList(state.favorites, { section: 'favorites', space: null, folder: null });
+  if (fav) return fav;
+  for (const space of state.spaces) {
+    const top = inList(space.items, { section: 'pinned', space, folder: null });
+    if (top) return top;
+    for (const folder of space.items) {
+      if (folder.type !== 'folder') continue;
+      const child = inList(folder.children, { section: 'pinned', space, folder });
+      if (child) return child;
+    }
+  }
+  return null;
+}
+
+export const getSpace = (state, id) => state.spaces.find((s) => s.id === id) ?? null;
+
+export const activeSpaceId = (state, rt, windowId) =>
+  (getSpace(state, rt.activeSpace[windowId]) ?? state.spaces[0]).id;
+
+/** タブが属するスペース。お気に入りは全スペース共通なので null */
+export function spaceOfTab(state, entry) {
+  if (!entry) return null;
+  if (entry.itemId) {
+    const found = locate(state, entry.itemId);
+    if (found) return found.space?.id ?? null;
+  }
+  return (getSpace(state, entry.spaceId) ?? state.spaces[0]).id;
+}
+
+/** target: { section, spaceId?, folderId?, refId?, after? } */
+export function insertItem(state, item, target) {
+  let list;
+  if (target.section === 'favorites') {
+    if (item.type === 'folder') throw new Error('フォルダはお気に入りに追加できません');
+    if (state.favorites.length >= MAX_FAVORITES) {
+      throw new Error(`お気に入りは最大 ${MAX_FAVORITES} 件です`);
+    }
+    list = state.favorites;
+  } else {
+    const space = getSpace(state, target.spaceId);
+    if (!space) throw new Error('スペースが見つかりません');
+    list = space.items;
+    if (target.folderId) {
+      if (item.type === 'folder') throw new Error('フォルダの中にフォルダは作れません');
+      const folder = space.items.find((x) => x.id === target.folderId && x.type === 'folder');
+      if (!folder) throw new Error('フォルダが見つかりません');
+      list = folder.children;
+    }
+  }
+  const ref = target.refId ? list.findIndex((x) => x.id === target.refId) : -1;
+  list.splice(ref < 0 ? list.length : ref + (target.after ? 1 : 0), 0, item);
+}
+
+export function removeItem(state, id) {
+  const found = locate(state, id);
+  if (!found) return null;
+  found.list.splice(found.index, 1);
+  return found.item;
+}
+
+export function moveItem(state, id, target) {
+  if (target.refId === id) return;
+  const found = locate(state, id);
+  if (!found) throw new Error('項目が見つかりません');
+  found.list.splice(found.index, 1);
+  try {
+    insertItem(state, found.item, target);
+  } catch (e) {
+    found.list.splice(found.index, 0, found.item);
+    throw e;
+  }
+}
+
+/** フォルダを消し、中身は元の位置に残す */
+export function dissolveFolder(state, id) {
+  const found = locate(state, id);
+  if (found?.item.type !== 'folder') return;
+  found.list.splice(found.index, 1, ...found.item.children);
+}
+
+/** tabs.move に渡す index。move は「取り除いた後」の位置で解釈される */
+export function moveIndex(from, target, after) {
+  const index = target + (after ? 1 : 0);
+  return from < index ? index - 1 : index;
+}
+
+export function addToArchive(state, { url, title, spaceId }, now = Date.now()) {
+  if (!isWebUrl(url)) return;
+  state.archive.unshift({ id: uid(), url, title: title || url, spaceId, archivedAt: now });
+  state.archive.length = Math.min(state.archive.length, MAX_ARCHIVE);
+}
+
+/** 「今日」の片付け対象か。固定・グループ・表示中・音声再生中のタブは残す */
+export function isClearable(tab, entry, visibleSplits = new Set()) {
+  if (!entry || entry.itemId) return false;
+  if (tab.active || tab.pinned || tab.audible) return false;
+  if ((tab.groupId ?? -1) !== -1) return false;
+  if ((tab.splitViewId ?? -1) !== -1 && visibleSplits.has(tab.splitViewId)) return false;
+  return true;
+}
+
+export function isStale(entry, settings, now = Date.now()) {
+  return settings.archiveAfterMinutes > 0 && now - entry.seen >= settings.archiveAfterMinutes * 60_000;
+}
+
+/** 控えから URL が一致するものを 1 件取り出す */
+export function takeFromPool(state, pool, url) {
+  if (!isWebUrl(url)) return null;
+  const i = pool.findIndex((p) => p.url === url);
+  if (i < 0) return null;
+  const [found] = pool.splice(i, 1);
+  if (found.itemId && !locate(state, found.itemId)) delete found.itemId;
+  return found;
+}
+
+export function snapshotOf(rt) {
+  const open = Object.values(rt.tabs).filter((t) => isWebUrl(t.url));
+  return [...open, ...rt.pool]
+    .slice(0, MAX_POOL)
+    .map(({ fresh, ...rest }) => rest);
+}
+
+/** 入力が URL らしければ正規化した URL、検索語なら null */
+export function parseUrlInput(text) {
+  const t = text.trim();
+  if (!t || /\s/.test(t)) return null;
+  if (/^(https?|file|chrome|chrome-extension|about):/i.test(t)) return t;
+  if (/^(localhost|\d{1,3}(\.\d{1,3}){3})(:\d+)?([/?#].*)?$/i.test(t)) return `http://${t}`;
+  if (/^([\p{L}\p{N}-]+\.)+\p{L}{2,}(:\d+)?([/?#].*)?$/iu.test(t)) return `https://${t}`;
+  return null;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "dilike",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Arc / Dia 風のタブサイドバーを Chrome のサイドパネルで実現する拡張機能",
+  "scripts": { "test": "node --test" }
+}

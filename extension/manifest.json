@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Dilike",
+  "version": "0.1.0",
+  "description": "Arc / Dia 風のタブサイドバー。お気に入り・固定タブ・スペース・自動アーカイブ・分割表示。",
+  "minimum_chrome_version": "121",
+  "incognito": "not_allowed",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": {
+    "default_title": "Dilike を開閉",
+    "default_icon": { "16": "icons/16.png", "48": "icons/48.png" }
+  },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "side_panel": { "default_path": "panel.html" },
+  "permissions": ["sidePanel", "tabs", "tabGroups", "storage", "alarms", "favicon", "search"],
+  "commands": {
+    "_execute_action": { "suggested_key": { "default": "Alt+S" } },
+    "toggle-pin": { "suggested_key": { "default": "Alt+D" }, "description": "現在のタブを固定 / 固定解除" },
+    "next-space": { "suggested_key": { "default": "Alt+E" }, "description": "次のスペースへ切り替え" },
+    "last-tab": { "suggested_key": { "default": "Alt+Q" }, "description": "直前に使ったタブへ戻る" },
+    "prev-space": { "description": "前のスペースへ切り替え" },
+    "clear-today": { "description": "「今日」のタブをまとめてアーカイブ" }
+  }
+}
