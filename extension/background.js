@@ -22,6 +22,9 @@ function mutate(fn) {
   return run;
 }
 
+// タイトルは点滅するページもある。それだけの変化では、控え全体をディスクへ書き直さない
+const withoutTitles = (snapshot) => JSON.stringify(snapshot, (key, value) => (key === 'title' ? undefined : value));
+
 async function load() {
   const [{ state, snapshot }, { runtime }] = await Promise.all([
     chrome.storage.local.get(['state', 'snapshot']),
@@ -30,7 +33,7 @@ async function load() {
   const ctx = {
     state: state ?? M.defaultState(),
     rt: runtime ?? M.defaultRuntime(),
-    before: { state: JSON.stringify(state), runtime: JSON.stringify(runtime), snapshot: JSON.stringify(snapshot) },
+    before: { state: JSON.stringify(state), runtime: JSON.stringify(runtime), snapshot: withoutTitles(snapshot) },
   };
   if (!runtime) {
     // ブラウザの再起動直後、または拡張機能の読み込み直後
@@ -48,7 +51,7 @@ async function save({ state, rt, before }) {
   const snapshot = M.snapshotOf(rt);
   const local = {};
   if (JSON.stringify(state) !== before.state) local.state = state;
-  if (JSON.stringify(snapshot) !== before.snapshot) local.snapshot = snapshot;
+  if (withoutTitles(snapshot) !== before.snapshot) local.snapshot = snapshot;
   if (Object.keys(local).length) await chrome.storage.local.set(local);
   if (JSON.stringify(rt) !== before.runtime) await chrome.storage.session.set({ runtime: rt });
 }

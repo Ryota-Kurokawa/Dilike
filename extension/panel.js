@@ -1021,7 +1021,8 @@ for (const name of ['onCreated', 'onUpdated', 'onMoved', 'onRemoved']) chrome.ta
 chrome.runtime.onMessage.addListener((msg) => {
   if (msg?.type === 'copied' && msg.windowId === windowId) toast('URL をコピーしました');
 });
-chrome.storage.onChanged.addListener(async () => {
+chrome.storage.onChanged.addListener(async (changes) => {
+  if (!changes.state) return schedule(); // タブの動きだけなら、続けて届く通知とまとめて描く
   await refresh();
   if (archiveDialog.open) renderArchive();
 });
