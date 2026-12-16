@@ -431,7 +431,28 @@ chrome.alarms.onAlarm.addListener(({ name }) => {
   }).catch(ignore);
 });
 
+let copying = Promise.resolve();
+function copyUrl(tab) {
+  copying = copying
+    .then(async () => {
+      const text = tab.url || tab.pendingUrl;
+      if (!text) return;
+      await chrome.offscreen.createDocument({
+        url: 'offscreen.html',
+        reasons: ['CLIPBOARD'],
+        justification: 'ショートカットで現在のページの URL をコピーするため',
+      });
+      const copied = await chrome.runtime.sendMessage({ type: 'offscreen-copy', text }).finally(() => chrome.offscreen.closeDocument());
+      if (!copied) return;
+      chrome.runtime.sendMessage({ type: 'copied', windowId: tab.windowId }).catch(ignore); // パネルが閉じていれば届かない
+      await chrome.action.setBadgeText({ tabId: tab.id, text: '✓' });
+      setTimeout(() => chrome.action.setBadgeText({ tabId: tab.id, text: '' }).catch(ignore), 1500);
+    })
+    .catch(console.error);
+}
+
 chrome.commands.onCommand.addListener((command, tab) => {
+  if (command === 'copy-url') return void (tab && copyUrl(tab));
   mutate(async (ctx) => {
     const windowId = tab?.windowId ?? (await chrome.windows.getLastFocused()).id;
     if (command === 'next-space') return stepSpace(ctx, windowId, 1);

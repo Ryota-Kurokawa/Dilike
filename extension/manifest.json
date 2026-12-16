@@ -12,12 +12,13 @@
   },
   "background": { "service_worker": "background.js", "type": "module" },
   "side_panel": { "default_path": "panel.html" },
-  "permissions": ["sidePanel", "tabs", "tabGroups", "storage", "alarms", "favicon", "search"],
+  "permissions": ["sidePanel", "tabs", "tabGroups", "storage", "alarms", "favicon", "search", "offscreen", "clipboardWrite"],
   "commands": {
     "_execute_action": { "suggested_key": { "default": "Alt+S" } },
     "toggle-pin": { "suggested_key": { "default": "Alt+D" }, "description": "現在のタブを固定 / 固定解除" },
     "next-space": { "suggested_key": { "default": "Alt+E" }, "description": "次のスペースへ切り替え" },
     "last-tab": { "suggested_key": { "default": "Alt+Q" }, "description": "直前に使ったタブへ戻る" },
+    "copy-url": { "description": "現在のページの URL をコピー (⌘⇧C を推奨)" },
     "prev-space": { "description": "前のスペースへ切り替え" },
     "clear-today": { "description": "「今日」のタブをまとめてアーカイブ" }
   }

@@ -663,6 +663,11 @@ document.addEventListener('keydown', (e) => {
     search.focus();
     search.select();
   }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
+    e.preventDefault();
+    const tab = tabs.find((t) => t.active);
+    if (tab) copyUrl(tab.url || tab.pendingUrl);
+  }
 });
 
 // ---- 横スワイプでスペース切り替え ------------------------------------------------------
@@ -847,6 +852,9 @@ for (const name of ['onCreated', 'onUpdated', 'onActivated', 'onRemoved', 'onMov
   chrome.tabs[name].addListener(schedule);
 }
 for (const name of ['onCreated', 'onUpdated', 'onMoved', 'onRemoved']) chrome.tabGroups[name].addListener(schedule);
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === 'copied' && msg.windowId === windowId) toast('URL をコピーしました');
+});
 chrome.storage.onChanged.addListener(async () => {
   await refresh();
   if (archiveDialog.open) renderArchive();
