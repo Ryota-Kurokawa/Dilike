@@ -180,6 +180,28 @@ const actions = {
     pinTab(ctx, await chrome.tabs.get(tabId), target);
   },
 
+  /** タブグループを、同じ名前のフォルダとして固定する */
+  async pinGroup(ctx, { groupId, target }) {
+    const group = await chrome.tabGroups.get(groupId);
+    const members = (await chrome.tabs.query({ windowId: group.windowId, groupId })).filter((tab) => {
+      const entry = ctx.rt.tabs[tab.id];
+      return entry && !entry.itemId && !M.isNewTab(tab.url || tab.pendingUrl);
+    });
+    if (!members.length) throw new Error('固定できるタブがグループにありません');
+    const folder = { type: 'folder', id: M.uid(), name: group.title || '名前のないフォルダ', collapsed: group.collapsed, children: [] };
+    M.insertItem(ctx.state, folder, { ...target, folderId: undefined });
+    for (const tab of members) pinTab(ctx, tab, { section: 'pinned', spaceId: target.spaceId, folderId: folder.id });
+    await chrome.tabs.ungroup(members.map((tab) => tab.id));
+  },
+
+  async moveGroupToSpace(ctx, { groupId, spaceId }) {
+    if (!M.getSpace(ctx.state, spaceId)) return;
+    for (const tab of await chrome.tabs.query({ groupId })) {
+      const entry = ctx.rt.tabs[tab.id];
+      if (entry && !entry.itemId) entry.spaceId = spaceId;
+    }
+  },
+
   moveItem(ctx, { itemId, target }) {
     M.moveItem(ctx.state, itemId, target);
   },

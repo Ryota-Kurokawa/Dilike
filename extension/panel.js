@@ -249,7 +249,7 @@ function buildRow(v) {
   if (v.split) main.append(icon('split'));
   if (isHead) main.append(h('span', { className: 'sub' }, String(v.count)), icon('chevron', 'chevron'));
 
-  const row = h('div', { className: `row ${v.kind}`, draggable: v.kind !== 'group', data }, main, soundBtn(v));
+  const row = h('div', { className: `row ${v.kind}`, draggable: true, data }, main, soundBtn(v));
   if (v.drifted) row.append(rowBtn('reset', 'reset', '固定した URL に戻る', true));
   if (v.kind === 'tab') row.append(rowBtn('close', 'close', 'タブを閉じる'));
   if (v.kind === 'item' && v.open) row.append(rowBtn('close', 'minus', '閉じる(固定は残ります)'));
@@ -347,7 +347,7 @@ function rename(t) {
     const name = input.value.trim();
     input.remove();
     title.hidden = false;
-    t.node.draggable = t.kind !== 'group';
+    t.node.draggable = true;
     if (commit && name !== value) {
       if (group) await attempt(chrome.tabGroups.update(group.id, { title: name }));
       else if (t.itemId) await send('renameItem', { itemId: t.itemId, name });
@@ -477,6 +477,7 @@ function groupMenu(t) {
     swatches.append(b);
   }
   return [
+    ['フォルダとして固定', () => send('pinGroup', { groupId: t.groupId, target: { section: 'pinned', spaceId: spaceId() } })],
     ['名前を変更', () => rename(t)],
     swatches,
     '-',
@@ -515,7 +516,11 @@ function resolveDrop(e) {
     const id = dot.dataset.space;
     return {
       el: dot, cls: 'drop-into',
-      run: () => (drag.kind === 'tab' ? send('moveTabToSpace', { tabId: drag.tabId, spaceId: id }) : place({ section: 'pinned', spaceId: id })),
+      run: () => {
+        if (drag.kind === 'tab') return send('moveTabToSpace', { tabId: drag.tabId, spaceId: id });
+        if (drag.kind === 'group') return send('moveGroupToSpace', { groupId: drag.groupId, spaceId: id });
+        return place({ section: 'pinned', spaceId: id });
+      },
     };
   }
   const zone = e.target.closest('[data-zone]')?.dataset.zone;
@@ -528,9 +533,10 @@ function resolveDrop(e) {
   const ratio = !box ? 0 : zone === 'favorites' ? (e.clientX - box.left) / box.width : (e.clientY - box.top) / box.height;
   const after = ratio > 0.5;
   const edge = { el: row, cls: after ? 'drop-after' : 'drop-before' };
+  const block = drag.kind === 'folder' || drag.kind === 'group'; // フォルダの中には入れられないもの
 
   if (zone === 'favorites') {
-    if (drag.kind === 'folder') return null;
+    if (block) return null;
     if (!over) return { el: $('#favorites'), cls: 'drop-into', run: () => place({ section: 'favorites' }) };
     return { ...edge, run: () => place({ section: 'favorites', refId: over.itemId, after }) };
   }
@@ -538,13 +544,19 @@ function resolveDrop(e) {
     const base = { section: 'pinned', spaceId: spaceId() };
     if (!over) return { el: $('#pinned'), cls: 'drop-into', run: () => place(base) };
     const folder = M.locate(state, over.itemId)?.folder;
-    if (over.kind === 'folder' && drag.kind !== 'folder' && ratio > 0.25 && (ratio < 0.75 || over.node.dataset.open === 'true')) {
+    const host = over.kind === 'folder' ? over.itemId : folder?.id;
+    if (block && host && (folder || after)) {
+      if (host === drag.itemId) return null;
+      // フォルダの中身に重ねたときは、そのフォルダの下に置く
+      const inside = [...$('#pinned').children].filter((el) => M.locate(state, el.dataset.item)?.folder?.id === host);
+      return { el: inside.at(-1) ?? row, cls: 'drop-after', run: () => place({ ...base, refId: host, after: true }) };
+    }
+    if (over.kind === 'folder' && !block && ratio > 0.25 && (ratio < 0.75 || over.node.dataset.open === 'true')) {
       return { el: row, cls: 'drop-into', run: () => place({ ...base, folderId: over.itemId }) };
     }
-    if (folder && drag.kind === 'folder') return null;
     return { ...edge, run: () => place({ ...base, folderId: folder?.id, refId: over.itemId, after }) };
   }
-  if (drag.kind === 'folder') return null;
+  if (block) return null;
   if (drag.kind !== 'tab') return { el: $('#today'), cls: 'drop-into', run: () => send('unpinItem', { itemId: drag.itemId, open: true }) };
   if (!over) return null;
   if (over.kind === 'group') {
@@ -553,8 +565,11 @@ function resolveDrop(e) {
   return { ...edge, run: () => send('moveTab', { tabId: drag.tabId, refTabId: over.tabId, after }) };
 }
 
-const place = (where) =>
-  drag.kind === 'tab' ? send('pinTab', { tabId: drag.tabId, target: where }) : send('moveItem', { itemId: drag.itemId, target: where });
+function place(where) {
+  if (drag.kind === 'tab') return send('pinTab', { tabId: drag.tabId, target: where });
+  if (drag.kind === 'group') return send('pinGroup', { groupId: drag.groupId, target: where });
+  return send('moveItem', { itemId: drag.itemId, target: where });
+}
 
 let mark = null;
 function setMark(next) {
