@@ -19,6 +19,7 @@ let state, rt, tabs = [], groups = [];
 let editing = false; // 名前の編集中は再描画を止める
 let drag = null;
 let dirty = false;
+let unfolding = null; // 開いた直後の見出しのキー。現れた中身を広げながら見せる
 
 // ---- 通信 ------------------------------------------------------------------
 
@@ -167,15 +168,70 @@ function sync(parent, views) {
     const hit = cache.get(view.key);
     if (hit?.sig === sig) return hit.el;
     const el = buildRow(view);
+    if (hit && hit.el.dataset.open !== el.dataset.open) turnHead(el, hit.el.dataset.open === 'true');
     cache.set(view.key, { sig, el });
     return el;
   });
   if (nodes.length !== parent.children.length || nodes.some((n, i) => n !== parent.children[i])) {
     const focused = document.activeElement?.closest?.('[data-key]');
     const key = parent.contains(focused) ? focused.dataset.key : null;
+    const before = new Set(parent.children);
     parent.replaceChildren(...nodes);
     if (key) nodes.find((n) => n.dataset.key === key)?.querySelector('button')?.focus({ preventScroll: true });
+    const head = unfolding && nodes.find((n) => n.dataset.key === unfolding);
+    if (head?.dataset.open === 'true') {
+      unfolding = null;
+      fold(rowsUnder(head).filter((n) => !before.has(n)), true);
+    }
   }
+}
+
+// ---- フォルダとグループの開閉アニメーション ------------------------------------------
+
+const FOLD_MS = 180;
+const EASE = 'cubic-bezier(.2, .7, .3, 1)';
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** 見出しの直後に続く、見出しより深い行。開いているときの中身 */
+function rowsUnder(head) {
+  const depth = Number(head.dataset.depth ?? 0);
+  const rows = [];
+  for (let el = head.nextElementSibling; el && Number(el.dataset.depth ?? 0) > depth; el = el.nextElementSibling) rows.push(el);
+  return rows;
+}
+
+/** 行の高さを 0 から広げる、または 0 へ縮める。閉じるときは縮めた形のまま止めておく */
+function fold(rows, opening) {
+  if (calm.matches) return [];
+  return rows.map((el) => {
+    const { height, marginBottom } = getComputedStyle(el);
+    const frames = [{ height: '0px', marginBottom: '0px', opacity: 0 }, { height, marginBottom, opacity: 1 }];
+    el.classList.add('folding');
+    const run = el.animate(opening ? frames : frames.reverse(), { duration: FOLD_MS, easing: EASE, fill: opening ? 'none' : 'forwards' });
+    if (opening) run.finished.then(() => el.classList.remove('folding'), () => {});
+    return run;
+  });
+}
+
+/** 作り直した見出しで、矢印の回転とアイコンの切り替えを前の状態から動かす */
+function turnHead(el, wasOpen) {
+  if (calm.matches) return;
+  const turn = (open) => ({ transform: `rotate(${open ? 90 : 0}deg)` });
+  el.querySelector('.chevron')?.animate([turn(wasOpen), turn(!wasOpen)], { duration: FOLD_MS, easing: EASE });
+  el.querySelector('.kind-icon')?.animate([{ transform: 'scale(.82)', opacity: 0.5 }, { transform: 'scale(1)', opacity: 1 }], { duration: FOLD_MS, easing: EASE });
+}
+
+/** 中身を縮めてから閉じる。開くときは、描画のときに中身を広げる */
+async function toggleHead(t, apply) {
+  const open = t.node.dataset.open === 'true';
+  if (!open) {
+    unfolding = t.node.dataset.key;
+    if (!(await apply(true))) unfolding = null;
+    return;
+  }
+  const runs = fold(rowsUnder(t.node), false);
+  await Promise.all(runs.map((run) => run.finished.catch(() => {})));
+  if (!(await apply(false))) runs.forEach((run) => run.cancel()); // 失敗したら中身を見せ直す
 }
 
 function render() {
@@ -258,8 +314,8 @@ function buildRow(v) {
   const main = h('button', { className: 'main', title: v.title, data: { act: isHead ? 'toggle' : 'open' } });
   if (isHead) main.setAttribute('aria-expanded', v.open);
   if (v.active || v.within === 'active') main.setAttribute('aria-current', 'true');
-  if (v.kind === 'folder') main.append(icon('folder'));
-  else if (v.kind === 'group') main.append(h('span', { className: 'dot' }));
+  if (v.kind === 'folder') main.append(icon(v.open ? 'folder-open' : 'folder', 'kind-icon'));
+  else if (v.kind === 'group') main.append(h('span', { className: 'dot kind-icon' }));
   else main.append(favImg(v.icon));
   main.append(h('span', { className: 'title' }, v.title));
   if (v.split) main.append(icon('split'));
@@ -313,9 +369,10 @@ const clickActions = {
   reset: (t) => send('resetItem', { itemId: t.itemId }),
   mute: (t) => attempt(chrome.tabs.update(t.tabId, { muted: !tabs.find((x) => x.id === t.tabId)?.mutedInfo?.muted })),
   toggle: (t) =>
-    t.kind === 'folder'
-      ? send('toggleFolder', { itemId: t.itemId })
-      : attempt(chrome.tabGroups.update(t.groupId, { collapsed: t.node.dataset.open === 'true' })),
+    toggleHead(t, (open) =>
+      t.kind === 'folder'
+        ? send('toggleFolder', { itemId: t.itemId })
+        : attempt(chrome.tabGroups.update(t.groupId, { collapsed: !open }))),
   'new-tab': () => attempt(chrome.tabs.create({ windowId })),
   clear: clearToday,
   'new-folder': async (t) => {
@@ -724,7 +781,6 @@ document.addEventListener('keydown', (e) => {
 // お気に入りは全スペース共通なので動かさない。
 
 const view = $('#space-view');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const SLIDE = { duration: 320, easing: 'cubic-bezier(.22, .8, .24, 1)' };
 let shown = null; // 表示中のスペース
 let offset = 0; // スワイプで動かしている量

@@ -89,6 +89,7 @@ main { flex: 1; overflow: hidden auto; padding: 2px 8px 8px; scrollbar-width: th
 .fav { width: calc(var(--size) + 3px); height: calc(var(--size) + 3px); flex: none; border-radius: 3px; object-fit: contain; }
 .row .main > .chevron { width: calc(var(--size) - 1px); height: calc(var(--size) - 1px); transition: transform .12s; }
 .row[data-open=true] .chevron { transform: rotate(90deg); }
+.row.folding { overflow: hidden; }
 .folder .title, .group .title { font-weight: 550; }
 /* 閉じた見出し: 表示中のタブが中にあれば行ごと、開いているだけなら点で示す */
 .row[data-within=active] { background: var(--active); box-shadow: var(--shadow); }
