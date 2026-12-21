@@ -43,6 +43,41 @@ test('フォルダへの出し入れと解除', () => {
   assert.equal(ids(state.spaces[0].items), 'xab');
 });
 
+test('フォルダは 3 階層まで入れ子にできる', () => {
+  const { state, spaceId } = setup(folder('a', folder('b', folder('c', link('x')))), folder('d'), folder('e', folder('g')), link('y'));
+  assert.equal(M.folderLevel(state, 'c'), 3);
+  assert.equal(M.locate(state, 'x').folder.id, 'c');
+  assert.deepEqual(M.locate(state, 'x').path.map((f) => f.id), ['a', 'b', 'c']);
+  assert.deepEqual(M.links(state.spaces[0].items).map((x) => x.id), ['x', 'y']);
+
+  // リンクは一番深いフォルダにも入る
+  M.moveItem(state, 'y', { section: 'pinned', spaceId, folderId: 'c' });
+  assert.equal(M.locate(state, 'y').folder.id, 'c');
+  // 空のフォルダは 2 階層目の中まで入る
+  M.moveItem(state, 'd', { section: 'pinned', spaceId, folderId: 'b' });
+  assert.equal(M.folderLevel(state, 'd'), 3);
+  assert.throws(() => M.insertItem(state, folder('z'), { section: 'pinned', spaceId, folderId: 'c' }), /3 階層/);
+  // 中にフォルダを持つフォルダは、その分だけ浅い場所にしか入らない
+  assert.throws(() => M.moveItem(state, 'e', { section: 'pinned', spaceId, folderId: 'b' }), /3 階層/);
+  M.moveItem(state, 'e', { section: 'pinned', spaceId, folderId: 'a' });
+  assert.equal(M.folderLevel(state, 'g'), 3);
+});
+
+test('フォルダを自分の中には移動できず、失敗しても元のまま', () => {
+  const { state, spaceId } = setup(folder('a', folder('b')), link('x'));
+  const before = structuredClone(state.spaces[0].items);
+  assert.throws(() => M.moveItem(state, 'a', { section: 'pinned', spaceId, folderId: 'a' }), /自分の中/);
+  assert.throws(() => M.moveItem(state, 'a', { section: 'pinned', spaceId, folderId: 'b' }), /自分の中/);
+  assert.deepEqual(state.spaces[0].items, before);
+});
+
+test('入れ子のフォルダを解除すると、中身は 1 つ外側に残る', () => {
+  const { state } = setup(folder('a', link('x'), folder('b', link('y'), folder('c')), link('z')));
+  M.dissolveFolder(state, 'b');
+  assert.equal(ids(M.locate(state, 'a').item.children), 'xycz');
+  assert.equal(M.folderLevel(state, 'c'), 2);
+});
+
 test('moveIndex は取り除いた後の位置を返す', () => {
   assert.equal(M.moveIndex(0, 2, true), 2);
   assert.equal(M.moveIndex(0, 2, false), 1);

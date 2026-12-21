@@ -68,6 +68,8 @@ main { flex: 1; overflow: hidden auto; padding: 2px 8px 8px; scrollbar-width: th
 
 .row { position: relative; display: flex; align-items: center; height: var(--row); margin-bottom: 2px; border-radius: 9px; font-size: var(--size); }
 .row[data-depth="1"] { margin-left: 16px; }
+.row[data-depth="2"] { margin-left: 32px; }
+.row[data-depth="3"] { margin-left: 48px; }
 .row:hover { background: var(--hover); }
 .row[data-active=true] { background: var(--active); box-shadow: var(--shadow); }
 .row .main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 9px; padding: 0 8px; text-align: left; border-radius: inherit; }

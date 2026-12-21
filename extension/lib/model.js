@@ -1,6 +1,7 @@
 // Chrome API に依存しない純粋なデータ操作。Service Worker とパネルの両方から使う。
 
 export const MAX_FAVORITES = 12;
+export const MAX_FOLDER_DEPTH = 3; // フォルダを入れ子にできる階層の数
 export const MAX_ARCHIVE = 300;
 export const MAX_POOL = 300;
 export const POOL_DAYS = 7; // 閉じたウィンドウのタブを、復元に備えて控えておく日数
@@ -50,22 +51,60 @@ const withoutHash = (url) => (url ?? '').split('#')[0];
 /** 固定タブが登録時の URL から移動しているか */
 export const hasDrifted = (item, url) => Boolean(url) && withoutHash(item.url) !== withoutHash(url);
 
-/** お気に入り・固定・フォルダを横断してアイテムを探す */
+/**
+ * お気に入り・固定・フォルダを横断してアイテムを探す。
+ * folder は直接の親フォルダ、path は外側から順に並べた祖先のフォルダ
+ */
 export function locate(state, id) {
   const inList = (list, extra) => {
     const index = list.findIndex((x) => x.id === id);
     return index < 0 ? null : { item: list[index], list, index, ...extra };
   };
-  const fav = inList(state.favorites, { section: 'favorites', space: null, folder: null });
+  const search = (list, space, path) => {
+    const here = inList(list, { section: 'pinned', space, folder: path.at(-1) ?? null, path });
+    if (here) return here;
+    for (const x of list) {
+      if (x.type !== 'folder') continue;
+      const found = search(x.children, space, [...path, x]);
+      if (found) return found;
+    }
+    return null;
+  };
+  const fav = inList(state.favorites, { section: 'favorites', space: null, folder: null, path: [] });
   if (fav) return fav;
   for (const space of state.spaces) {
-    const top = inList(space.items, { section: 'pinned', space, folder: null });
-    if (top) return top;
-    for (const folder of space.items) {
-      if (folder.type !== 'folder') continue;
-      const child = inList(folder.children, { section: 'pinned', space, folder });
-      if (child) return child;
-    }
+    const found = search(space.items, space, []);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** フォルダの中身も含めた、すべてのリンク */
+export const links = (items) => items.flatMap((x) => (x.type === 'folder' ? links(x.children) : [x]));
+
+/** その項目が占める階層の数。リンクは 0、空のフォルダは 1 */
+export const height = (item) =>
+  item?.type === 'folder' ? 1 + Math.max(0, ...item.children.map(height)) : 0;
+
+/** フォルダの階層。外側のフォルダが 1、フォルダの外は 0 */
+export function folderLevel(state, folderId) {
+  if (!folderId) return 0;
+  const found = locate(state, folderId);
+  return found?.item.type === 'folder' ? found.path.length + 1 : 0;
+}
+
+/**
+ * item を folderId のフォルダへ入れられるか。入れられなければ理由を返す。
+ * item にはタブグループ(フォルダになる)を表す { type: 'folder', children: [] } も渡せる
+ */
+export function nestError(state, item, folderId) {
+  if (!folderId || item?.type !== 'folder') return null;
+  const found = locate(state, folderId);
+  if (item.id && (folderId === item.id || found?.path.some((f) => f.id === item.id))) {
+    return 'フォルダを自分の中には移動できません';
+  }
+  if (folderLevel(state, folderId) + height(item) > MAX_FOLDER_DEPTH) {
+    return `フォルダは ${MAX_FOLDER_DEPTH} 階層までです`;
   }
   return null;
 }
@@ -99,10 +138,11 @@ export function insertItem(state, item, target) {
     if (!space) throw new Error('スペースが見つかりません');
     list = space.items;
     if (target.folderId) {
-      if (item.type === 'folder') throw new Error('フォルダの中にフォルダは作れません');
-      const folder = space.items.find((x) => x.id === target.folderId && x.type === 'folder');
-      if (!folder) throw new Error('フォルダが見つかりません');
-      list = folder.children;
+      const found = locate(state, target.folderId);
+      if (found?.item.type !== 'folder' || found.space !== space) throw new Error('フォルダが見つかりません');
+      const error = nestError(state, item, target.folderId);
+      if (error) throw new Error(error);
+      list = found.item.children;
     }
   }
   const ref = target.refId ? list.findIndex((x) => x.id === target.refId) : -1;
@@ -120,6 +160,8 @@ export function moveItem(state, id, target) {
   if (target.refId === id) return;
   const found = locate(state, id);
   if (!found) throw new Error('項目が見つかりません');
+  const error = target.section === 'pinned' && nestError(state, found.item, target.folderId);
+  if (error) throw new Error(error);
   found.list.splice(found.index, 1);
   try {
     insertItem(state, found.item, target);

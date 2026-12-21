@@ -106,17 +106,21 @@ const within = (inner) => (inner.some((t) => t?.active) ? 'active' : inner.some(
 
 function pinnedRows(space) {
   const rows = [];
-  for (const item of space.items) {
-    if (item.type !== 'folder') {
-      rows.push(itemView(item));
-      continue;
+  const add = (items, depth) => {
+    for (const item of items) {
+      if (item.type !== 'folder') {
+        rows.push(itemView(item, depth));
+        continue;
+      }
+      const inner = M.links(item.children);
+      rows.push({
+        kind: 'folder', key: `f${item.id}`, itemId: item.id, title: item.name, open: !item.collapsed, count: inner.length, depth,
+        within: item.collapsed ? within(inner.map((child) => tabOfItem(child.id))) : undefined,
+      });
+      if (!item.collapsed) add(item.children, depth + 1);
     }
-    rows.push({
-      kind: 'folder', key: `f${item.id}`, itemId: item.id, title: item.name, open: !item.collapsed, count: item.children.length, depth: 0,
-      within: item.collapsed ? within(item.children.map((child) => tabOfItem(child.id))) : undefined,
-    });
-    if (!item.collapsed) for (const child of item.children) rows.push(itemView(child, 1));
-  }
+  };
+  add(space.items, 0);
   return rows;
 }
 
@@ -314,8 +318,8 @@ const clickActions = {
       : attempt(chrome.tabGroups.update(t.groupId, { collapsed: t.node.dataset.open === 'true' })),
   'new-tab': () => attempt(chrome.tabs.create({ windowId })),
   clear: clearToday,
-  'new-folder': async () => {
-    const id = await send('createFolder', { spaceId: spaceId() });
+  'new-folder': async (t) => {
+    const id = await send('createFolder', { spaceId: spaceId(), folderId: t?.kind === 'folder' ? t.itemId : undefined });
     await refresh();
     const node = $(`[data-key="f${id}"]`);
     if (node) rename(target(node));
@@ -511,6 +515,7 @@ function groupMenu(t) {
 
 const folderMenu = (t) => [
   ['名前を変更', () => rename(t)],
+  M.folderLevel(state, t.itemId) < M.MAX_FOLDER_DEPTH && ['この中にフォルダを作成', () => clickActions['new-folder'](t)],
   ['フォルダを解除(中身は残す)', () => send('dissolveFolder', { itemId: t.itemId })],
 ];
 
@@ -523,7 +528,7 @@ document.addEventListener('contextmenu', (e) => {
   const t = target(e.target);
   if (!t) {
     return showMenu(e.clientX, e.clientY, [
-      ['新しいタブ', clickActions['new-tab']], ['フォルダを作成', clickActions['new-folder']], ['スペースを編集', clickActions['edit-space']],
+      ['新しいタブ', clickActions['new-tab']], ['フォルダを作成', () => clickActions['new-folder']()], ['スペースを編集', clickActions['edit-space']],
     ]);
   }
   const build = { tab: tabMenu, item: itemMenu, tile: itemMenu, group: groupMenu, folder: folderMenu, split: () => [] }[t.kind];
@@ -566,17 +571,16 @@ function resolveDrop(e) {
   if (zone === 'pinned') {
     const base = { section: 'pinned', spaceId: spaceId() };
     if (!over) return { el: $('#pinned'), cls: 'drop-into', run: () => place(base) };
+    // フォルダやグループ(固定するとフォルダになる)は、入れられる階層に限りがある
+    const moving = drag.kind === 'folder' ? M.locate(state, drag.itemId)?.item : drag.kind === 'group' ? { type: 'folder', children: [] } : null;
+    const fits = (folderId) => !M.nestError(state, moving, folderId);
+    const open = over.node.dataset.open === 'true';
+    if (over.kind === 'folder' && ratio > 0.25 && (ratio < 0.75 || open)) {
+      // 入れると深すぎるときは、隣に置き換えず受け付けない。隣に置くなら見出しの端へ
+      return fits(over.itemId) ? { el: row, cls: 'drop-into', run: () => place({ ...base, folderId: over.itemId }) } : null;
+    }
     const folder = M.locate(state, over.itemId)?.folder;
-    const host = over.kind === 'folder' ? over.itemId : folder?.id;
-    if (block && host && (folder || after)) {
-      if (host === drag.itemId) return null;
-      // フォルダの中身に重ねたときは、そのフォルダの下に置く
-      const inside = [...$('#pinned').children].filter((el) => M.locate(state, el.dataset.item)?.folder?.id === host);
-      return { el: inside.at(-1) ?? row, cls: 'drop-after', run: () => place({ ...base, refId: host, after: true }) };
-    }
-    if (over.kind === 'folder' && !block && ratio > 0.25 && (ratio < 0.75 || over.node.dataset.open === 'true')) {
-      return { el: row, cls: 'drop-into', run: () => place({ ...base, folderId: over.itemId }) };
-    }
+    if (!fits(folder?.id)) return null;
     return { ...edge, run: () => place({ ...base, folderId: folder?.id, refId: over.itemId, after }) };
   }
   if (block) return null;
@@ -646,7 +650,7 @@ function findHits(text) {
     if (matches(item.name, item.title, item.url)) list.push({ title: itemTitle(item), icon: favicon(item.url), sub, run: () => send('openItem', { itemId: item.id }) });
   };
   state.favorites.forEach((f) => addItem(f, 'お気に入り'));
-  for (const s of state.spaces) for (const x of s.items) (x.type === 'folder' ? x.children : [x]).forEach((i) => addItem(i, `${s.icon} 固定`));
+  for (const s of state.spaces) M.links(s.items).forEach((i) => addItem(i, `${s.icon} 固定`));
   for (const a of state.archive.filter((x) => matches(x.title, x.url)).slice(0, 5)) {
     list.push({ title: a.title, icon: favicon(a.url), sub: 'アーカイブ', run: () => send('restoreArchived', { ids: [a.id] }) });
   }
@@ -821,7 +825,7 @@ spaceForm.addEventListener('submit', () => {
   else send('createSpace', data);
 });
 $('#delete-space').addEventListener('click', async () => {
-  const count = editedSpace.items.reduce((n, x) => n + (x.type === 'folder' ? x.children.length : 1), 0);
+  const count = M.links(editedSpace.items).length;
   if (!confirm(`「${editedSpace.name}」を削除しますか?\n固定タブ ${count} 件も削除され、元に戻せません。開いているタブは隣のスペースへ移ります。`)) return;
   spaceDialog.close();
   send('deleteSpace', { spaceId: editedSpace.id });

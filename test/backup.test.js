@@ -10,11 +10,20 @@ const wrap = (state) => ({ app: 'dilike', format: 1, state });
 test('書き出して読み込むと、元のデータに戻る', () => {
   const state = M.defaultState();
   state.favorites = [{ ...link('a'), name: '別名' }];
-  state.spaces[0].items = [link('b'), { type: 'folder', id: 'f', name: '資料', collapsed: true, children: [link('c')] }];
+  state.spaces[0].items = [link('b'), { type: 'folder', id: 'f', name: '資料', collapsed: true, children: [link('c'), { type: 'folder', id: 'g', name: '古い', collapsed: false, children: [link('d')] }] }];
   state.spaces.push({ ...M.createSpace({ name: '仕事', icon: '💼', color: 'teal' }), arcId: 'W' });
   state.archive = [{ id: 'z', url: 'https://z.example/', title: 'z', spaceId: state.spaces[0].id, archivedAt: 5 }];
   state.settings = { archiveAfterMinutes: 0, newestFirst: false, textSize: 18 };
   assert.deepEqual(roundTrip(state), state);
+});
+
+test('作れる階層より深いフォルダは、中身だけを残す', () => {
+  const nest = (n) => ({ type: 'folder', id: `f${n}`, name: `${n}`, children: n === 5 ? [link('x')] : [nest(n + 1), link(`l${n}`)] });
+  const state = readBackup(wrap({ spaces: [{ id: 's', items: [nest(1)] }] }));
+  const f3 = state.spaces[0].items[0].children[0].children[0];
+  assert.equal(f3.id, 'f3');
+  assert.deepEqual(f3.children.map((x) => x.id), ['x', 'l4', 'l3']);
+  assert.equal(countSkipped(wrap({ spaces: [{ items: [nest(1)] }] }), state), 0);
 });
 
 test('別のファイルや、新しい版のファイルは断る', () => {

@@ -10,9 +10,11 @@ test('スペース・フォルダ・名前・分割表示を変換する', () =>
   const { spaces, favorites, skipped } = parseArc(fixture);
   assert.deepEqual(spaces.map((s) => [s.name, s.icon, s.color]), [['仕事', '💼', 'blue'], ['私用', '⭐', 'rose']]);
   const [work] = spaces;
-  assert.deepEqual(work.items.map((x) => x.name ?? x.title), ['メール', '資料', '資料 / 古い資料', '左', '右']);
+  assert.deepEqual(work.items.map((x) => x.name ?? x.title), ['メール', '資料', '左', '右']);
   assert.equal(work.items[0].title, 'Inbox');
-  assert.deepEqual(work.items[1].children.map((x) => x.title), ['設計', '分割A']);
+  // フォルダの入れ子は、そのままの形で残す
+  assert.deepEqual(work.items[1].children.map((x) => x.name ?? x.title), ['設計', '古い資料', '分割A']);
+  assert.deepEqual(work.items[1].children[1].children.map((x) => x.title), ['旧版']);
   assert.deepEqual(work.today.map((x) => x.title), ['一時']);
   assert.deepEqual(favorites.map((x) => x.url), ['https://cal.example/']);
   assert.equal(skipped, 1);
@@ -26,6 +28,23 @@ test('newContainerIDs だけの形式と、辞書形式の items も読める', 
     items: { p: { id: 'p', childrenIds: ['a', 'missing'], data: { itemContainer: {} } }, a: tab('a', 'https://a.example/') },
   }] } };
   assert.deepEqual(parseArc(json).spaces[0].items.map((x) => x.url), ['https://a.example/']);
+});
+
+test('作れる階層より深いフォルダは、中のタブだけを残す', () => {
+  const list = (id, title, children) => ({ id, title, childrenIds: children, data: { list: {} } });
+  const json = { sidebar: { containers: [{ global: {} }, {
+    topAppsContainerIDs: [],
+    spaces: [{ id: 's', title: 'S', containerIDs: ['pinned', 'p', 'unpinned', 'u'] }],
+    items: [
+      { id: 'p', childrenIds: ['f1'], data: { itemContainer: {} } },
+      list('f1', '1', ['f2']), list('f2', '2', ['f3']), list('f3', '3', ['f4', 'c']), list('f4', '4', ['d']),
+      tab('c', 'https://c.example/'), tab('d', 'https://d.example/'),
+    ],
+  }] } };
+  const [f1] = parseArc(json).spaces[0].items;
+  const f3 = f1.children[0].children[0];
+  assert.equal(f3.name, '3');
+  assert.deepEqual(f3.children.map((x) => [x.type, x.url]), [['link', 'https://d.example/'], ['link', 'https://c.example/']]);
 });
 
 test('関係のない JSON は断る', () => {

@@ -207,7 +207,7 @@ const actions = {
     });
     if (!members.length) throw new Error('固定できるタブがグループにありません');
     const folder = { type: 'folder', id: M.uid(), name: group.title || '名前のないフォルダ', collapsed: group.collapsed, children: [] };
-    M.insertItem(ctx.state, folder, { ...target, folderId: undefined });
+    M.insertItem(ctx.state, folder, target);
     for (const tab of members) pinTab(ctx, tab, { section: 'pinned', spaceId: target.spaceId, folderId: folder.id });
     await chrome.tabs.ungroup(members.map((tab) => tab.id));
   },
@@ -262,9 +262,10 @@ const actions = {
     if (entry) entry.name = name || undefined;
   },
 
-  createFolder(ctx, { spaceId }) {
+  createFolder(ctx, { spaceId, folderId }) {
     const folder = { type: 'folder', id: M.uid(), name: '新しいフォルダ', collapsed: false, children: [] };
-    M.insertItem(ctx.state, folder, { section: 'pinned', spaceId });
+    M.insertItem(ctx.state, folder, { section: 'pinned', spaceId, folderId });
+    if (folderId) M.locate(ctx.state, folderId).item.collapsed = false; // 作ったフォルダが見えるように開く
     return folder.id;
   },
 

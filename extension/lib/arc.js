@@ -1,5 +1,5 @@
 // Arc の StorableSidebar.json を Dilike の形に変換する。
-import { uid, isWebUrl, MAX_FAVORITES, MAX_ARCHIVE } from './model.js';
+import { uid, isWebUrl, links, MAX_FAVORITES, MAX_ARCHIVE, MAX_FOLDER_DEPTH } from './model.js';
 
 const ICONS = { planet: '🪐', star: '⭐', heart: '❤️', home: '🏠', briefcase: '💼', book: '📖', bulb: '💡' };
 
@@ -49,10 +49,11 @@ export function parseArc(json) {
     return link;
   };
 
-  /** 子を順に変換する。フォルダの入れ子は 1 階層にならし、名前に親の名前を残す */
-  function convert(parentId, path = [], seen = new Set()) {
-    const links = [];
-    const folders = []; // 入れ子のフォルダ。親の直後に並べる
+  /**
+   * 子を順に変換する。depth は外側にあるフォルダの数。
+   * Dilike で作れる階層より深いフォルダは、中のタブだけをその場に並べる
+   */
+  function convert(parentId, depth = 0, seen = new Set()) {
     const out = [];
     for (const id of items.get(parentId)?.childrenIds ?? []) {
       const item = items.get(id);
@@ -60,22 +61,20 @@ export function parseArc(json) {
       seen.add(id);
       if (item.data?.tab) {
         const link = toLink(item);
-        if (link) (path.length ? links : out).push(link);
+        if (link) out.push(link);
       } else if (item.data?.list) {
-        const name = item.title || '名前のないフォルダ';
-        const inner = convert(id, [...path, name], seen);
-        const folder = { type: 'folder', id: uid(), name: [...path, name].join(' / '), collapsed: true, children: inner.links };
-        // 中身が入れ子のフォルダだけなら、空の親は作らない
-        const group = inner.links.length || !inner.folders.length ? [folder, ...inner.folders] : inner.folders;
-        (path.length ? folders : out).push(...group);
+        const children = convert(id, depth + 1, seen);
+        if (depth < MAX_FOLDER_DEPTH) {
+          out.push({ type: 'folder', id: uid(), name: item.title || '名前のないフォルダ', collapsed: true, children });
+        } else {
+          out.push(...links(children));
+        }
       } else {
         // 分割表示などの入れ物は、中のタブだけをその場に取り出す
-        const inner = convert(id, path, seen);
-        (path.length ? links : out).push(...(path.length ? inner.links : inner.out));
-        folders.push(...inner.folders);
+        out.push(...links(convert(id, depth, seen)));
       }
     }
-    return { out, links, folders };
+    return out;
   }
 
   const spaces = containers.flatMap((c) => entities(c.spaces)).map((space) => {
@@ -86,30 +85,27 @@ export function parseArc(json) {
       name: space.title || '名前のないスペース',
       icon: info.iconType?.emoji_v2 || ICONS[info.iconType?.icon] || '🗂️',
       color: nearestColor(info.windowTheme?.primaryColorPalette?.midTone),
-      items: convert(ids.pinned).out,
-      today: convert(ids.unpinned).out.flatMap((x) => (x.type === 'folder' ? x.children : [x])),
+      items: convert(ids.pinned),
+      today: links(convert(ids.unpinned)),
     };
   });
   const favorites = containers
     .flatMap((c) => c.topAppsContainerIDs ?? [])
     .filter((id) => typeof id === 'string')
-    .flatMap((id) => convert(id).out)
+    .flatMap((id) => convert(id))
     .filter((x) => x.type === 'link');
 
   return { favorites, spaces, skipped };
 }
 
-export const countLinks = (items) => items.reduce((n, x) => n + (x.type === 'folder' ? x.children.length : 1), 0);
+export const countLinks = (items) => links(items).length;
 
 /** 取り込み済みのスペースと、登録済みのお気に入りを除いた差分 */
 export function planImport(state, parsed) {
   const known = new Set(state.spaces.map((s) => s.arcId).filter(Boolean));
   const spaces = parsed.spaces.filter((s) => !known.has(s.arcId));
   // 上限を超えて固定タブに回したお気に入りも、2 回目の取り込みで重複させない
-  const urls = new Set([
-    ...state.favorites,
-    ...state.spaces.flatMap((s) => s.items).flatMap((x) => (x.type === 'folder' ? x.children : [x])),
-  ].map((x) => x.url));
+  const urls = new Set([...state.favorites, ...state.spaces.flatMap((s) => links(s.items))].map((x) => x.url));
   const fresh = parsed.favorites.filter((f) => !urls.has(f.url) && urls.add(f.url));
   const room = Math.max(0, MAX_FAVORITES - state.favorites.length);
   return {

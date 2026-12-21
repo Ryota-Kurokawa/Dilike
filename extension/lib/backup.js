@@ -1,6 +1,6 @@
 // データの書き出しと読み込み。読み込むファイルは手で編集されている可能性があるため、
 // 既知の項目だけを検査しながら組み立て直す。
-import { uid, defaultState, COLORS, MAX_FAVORITES, MAX_ARCHIVE, ARCHIVE_MINUTES, clampTextSize, canOpen } from './model.js';
+import { uid, defaultState, COLORS, MAX_FAVORITES, MAX_ARCHIVE, MAX_FOLDER_DEPTH, ARCHIVE_MINUTES, clampTextSize, canOpen } from './model.js';
 
 const APP = 'dilike';
 const FORMAT = 1;
@@ -11,8 +11,8 @@ const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : 
 const list = (value) => (Array.isArray(value) ? value.filter((x) => x && typeof x === 'object') : []);
 const isDate = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15; // Date で表せる範囲
 
-const countItems = (state) =>
-  [...list(state.favorites), ...list(state.spaces).flatMap((s) => list(s.items)).flatMap((x) => (x.type === 'folder' ? list(x.children) : [x]))].length;
+const flat = (items) => list(items).flatMap((x) => (x.type === 'folder' ? flat(x.children) : [x]));
+const countItems = (state) => [...list(state.favorites), ...list(state.spaces).flatMap((s) => flat(s.items))].length;
 /** 開けない URL などのために、読み込みで省いたお気に入りと固定タブの件数 */
 export const countSkipped = (json, next) => countItems(json.state) - countItems(next);
 
@@ -33,6 +33,15 @@ export function readBackup(json) {
       return link;
     });
 
+  /** depth は外側にあるフォルダの数。作れる階層より深いフォルダは、中身だけを残す */
+  const pinned = (source, depth = 0) =>
+    list(source).flatMap((x) => {
+      if (x.type !== 'folder') return links([x]);
+      if (depth >= MAX_FOLDER_DEPTH) return pinned(x.children, depth + 1);
+      const folderId = id(x.id);
+      return [{ type: 'folder', id: folderId, name: text(x.name, 500) || '名前のないフォルダ', collapsed: Boolean(x.collapsed), children: pinned(x.children, depth + 1) }];
+    });
+
   const { state } = json;
   const spaces = list(state.spaces).map((s) => {
     const space = {
@@ -40,10 +49,7 @@ export function readBackup(json) {
       name: text(s.name, 100) || '名前のないスペース',
       icon: text(s.icon, 16) || '✨',
       color: COLORS.includes(s.color) ? s.color : 'blue',
-      items: list(s.items).flatMap((x) =>
-        x.type === 'folder'
-          ? [{ type: 'folder', id: id(x.id), name: text(x.name, 500) || '名前のないフォルダ', collapsed: Boolean(x.collapsed), children: links(x.children) }]
-          : links([x])),
+      items: pinned(s.items),
     };
     if (typeof s.arcId === 'string') space.arcId = s.arcId; // Arc から再び取り込んだときの重複を防ぐ
     return space;
