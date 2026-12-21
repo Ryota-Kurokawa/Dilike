@@ -85,4 +85,6 @@ Dilike を削除したり、`extension/` フォルダを移動して読み込み
 - `extension/background.js`: 状態の変更を一手に引き受ける Service Worker
 - `extension/panel.*`: 表示と操作
 
-テストは `npm test`。
+テストは `npm test`。GitHub でも push と PR のたびに同じテストが走る。
+
+`main` は保護されている。変更は作業ブランチから PR を出し、テストが通ってからマージする。
