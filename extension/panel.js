@@ -773,6 +773,11 @@ document.addEventListener('keydown', (e) => {
     const tab = tabs.find((t) => t.active);
     if (tab) copyUrl(tab.url || tab.pendingUrl);
   }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+    e.preventDefault();
+    const tab = tabs.find((t) => t.active);
+    if (tab) send('resetTab', { tabId: tab.id });
+  }
 });
 
 // ---- 横スワイプでスペース切り替え ------------------------------------------------------

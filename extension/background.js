@@ -241,6 +241,15 @@ const actions = {
     if (found && tab) await chrome.tabs.update(tab.id, { url: found.item.url, active: true });
   },
 
+  /** ショートカット用。固定タブやお気に入りから開いたタブを、登録した URL に戻す */
+  async resetTab(ctx, { tabId }) {
+    const itemId = ctx.rt.tabs[tabId]?.itemId;
+    const item = itemId && M.locate(ctx.state, itemId)?.item;
+    if (!item) return;
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url !== item.url) await chrome.tabs.update(tabId, { url: item.url });
+  },
+
   async rebaseItem(ctx, { itemId, windowId }) {
     const found = M.locate(ctx.state, itemId);
     const tab = await boundTab(ctx, itemId, windowId);
@@ -564,6 +573,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
     if (command === 'next-space') return stepSpace(ctx, windowId, 1);
     if (command === 'prev-space') return stepSpace(ctx, windowId, -1);
     if (command === 'clear-today') return clearToday(ctx, windowId);
+    if (command === 'reset-pin') return tab && actions.resetTab(ctx, { tabId: tab.id });
     if (command === 'last-tab') {
       const tabs = (await chrome.tabs.query({ windowId })).filter((t) => !t.active && ctx.rt.tabs[t.id]);
       tabs.sort((a, b) => ctx.rt.tabs[b.id].seen - ctx.rt.tabs[a.id].seen);
