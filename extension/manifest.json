@@ -19,6 +19,7 @@
     "next-space": { "suggested_key": { "default": "Alt+E" }, "description": "次のスペースへ切り替え" },
     "last-tab": { "suggested_key": { "default": "Alt+Q" }, "description": "直前に使ったタブへ戻る" },
     "copy-url": { "description": "現在のページの URL をコピー (⌘⇧C を推奨)" },
+    "reset-pin": { "description": "固定した URL に戻る (⌘B を推奨)" },
     "prev-space": { "description": "前のスペースへ切り替え" },
     "clear-today": { "description": "「今日」のタブをまとめてアーカイブ" }
   }
